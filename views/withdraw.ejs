@@ -69,7 +69,7 @@
               const invExpired = invExp && invExp.getTime() <= Date.now() + 60000;
               const invExpText = invExp ? invExp.toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : '';
               const ctry = w.country || {};
-              if (ctry.restricted) warnings.push('RESTRICTED COUNTRY: ' + ctry.restrictedBy.join('; ') + '. Check whether this user may be paid before approving.');
+              if (ctry.restricted) warnings.push('RESTRICTED COUNTRY: ' + ctry.restrictedBy.join('; ') + '. Approval is blocked for this user.');
               if (invExpired && w.status === 'PENDING') warnings.push('The invoice expired at ' + invExpText + ' and can no longer be paid: reject this request.');
             %>
             <tr data-id="<%= w._id %>" data-warnings="<%= warnings.join(' ') %>">
@@ -165,8 +165,13 @@
               <td><%= new Date(w.created_at).toLocaleDateString() %></td>
               <td>
                 <% if (w.status === 'PENDING') { %>
-                  <div class="d-flex gap-2">
-                    <button class="btn btn-sm btn-success approve-btn">Approve</button>
+                  <div class="d-flex gap-2 align-items-center">
+                    <%# No Approve for a restricted country: the server refuses it too (PATCH /withdrawals/:id/approve). %>
+                    <% if (ctry.restricted) { %>
+                      <span class="badge bg-secondary" title="<%= ctry.restrictedBy.join('; ') %>">Approval blocked</span>
+                    <% } else { %>
+                      <button class="btn btn-sm btn-success approve-btn">Approve</button>
+                    <% } %>
                     <button class="btn btn-sm btn-danger reject-btn">Reject</button>
                   </div>
                 <% } else { %>

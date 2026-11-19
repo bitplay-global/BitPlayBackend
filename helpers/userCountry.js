@@ -76,3 +76,21 @@ export function assessUserCountry({ timezone, profileCountry } = {}, restricted 
   if (prof?.code && restricted.has(prof.code)) restrictedBy.push(`profile country "${String(profileCountry).trim()}"`);
   return { timezone: timezone || null, tzCountry, profileCountry: prof, restricted: restrictedBy.length > 0, restrictedBy };
 }
+
+/**
+ * assessUserCountry for one user, read from the database (profile country in
+ * users, phone time zone in userminings). Used to refuse approving a
+ * withdrawal for a user flagged in a restricted country.
+ */
+export async function assessUserCountryById(userId, restricted = restrictedCountries()) {
+  const { default: mongoose } = await import('mongoose');
+  const db = mongoose.connection;
+  const id = String(userId);
+  const ids = [id];
+  if (mongoose.Types.ObjectId.isValid(id)) ids.push(new mongoose.Types.ObjectId(id));
+  const [user, mining] = await Promise.all([
+    db.collection('users').findOne({ _id: { $in: ids } }, { projection: { country: 1 } }),
+    db.collection('userminings').findOne({ user: id }, { projection: { timezone: 1 } }),
+  ]);
+  return assessUserCountry({ timezone: mining?.timezone, profileCountry: user?.country }, restricted);
+}
