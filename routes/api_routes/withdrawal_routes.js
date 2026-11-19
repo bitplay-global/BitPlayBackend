@@ -17,6 +17,7 @@ import { fileURLToPath } from "url";
 import fs from "fs";
 import util from "util";
 import { escapeRegex } from "../../helpers/escapeRegex.js";
+import { assessUserCountryById } from "../../helpers/userCountry.js";
 
 dotenv.config();
 
@@ -690,6 +691,22 @@ router.patch("/:id/approve", requireAdminAuth, async (req, res) => {
     }
 
     claimedId = withdrawal._id;
+
+    // Users flagged in a restricted country (RESTRICTED_COUNTRIES,
+    // helpers/userCountry.js) are never paid: the dashboard hides Approve for
+    // them, and this refuses it for any other caller.
+    const country = await assessUserCountryById(withdrawal.userId);
+    if (country.restricted) {
+      logWithdrawApprove("restricted_country", {
+        route: "PATCH /withdrawals/:id/approve",
+        withdrawalId: req.params.id,
+        restrictedBy: country.restrictedBy,
+      });
+      await releaseClaim();
+      return res.status(403).json({
+        error: `Approval blocked: this user is flagged in a restricted country (${country.restrictedBy.join("; ")}).`,
+      });
+    }
 
     // Use dynamic values for Speed API payload
     const amount =
