@@ -67,9 +67,14 @@ const ID_FIELDS = ["userId", "user_id"];
  * object), which a route would otherwise turn into a query of its own.
  *
  * userId/user_id values count whatever they look like: a non-ObjectId value
- * is still a claim, so it can never slip past as "no user named". `user` and
- * metadata.user_id only count when they are ObjectIds (`user` means other
- * things in some bodies).
+ * is still a claim, so it can never slip past as "no user named". `user`,
+ * metadata.user_id and the user segment of a URL only count when they are
+ * ObjectIds: `user` means other things in some bodies, and URL patterns like
+ * /user_mining/:userId also match static routes such as
+ * /user_mining/increment-loss-ad or /user_mining/spin-history/claim, whose
+ * last segment is a route name, not a user. Every user _id is an ObjectId
+ * (checked 2026-11-26: 0 of 31,520 are not), so a non-ObjectId segment can't
+ * name another user.
  */
 function claimedUserIds(req) {
   const ids = new Set();
@@ -89,7 +94,7 @@ function claimedUserIds(req) {
   try { path = decodeURIComponent(req.path); } catch { throw new Error("BAD_USER_ID"); }
   for (const re of USER_PATH_PATTERNS) {
     const m = re.exec(path);
-    if (m) { take(m[1], false); break; }
+    if (m) { take(m[1], true); break; }
   }
   const b = req.body && typeof req.body === "object" ? req.body : {};
   const q = req.query && typeof req.query === "object" ? req.query : {};
