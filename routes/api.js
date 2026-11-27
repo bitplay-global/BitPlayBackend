@@ -34,6 +34,7 @@ import { getDashboardStats, getDashboardStatsFiltered } from '../helpers/dashboa
 import { requireAdminAuth } from "../middleware/requireAdminAuth.js";
 import { getVersionPolicy } from '../helpers/versionPolicy.js';
 import { getBtcUsdPriceCached } from '../helpers/btcPrice.js';
+import { cached } from '../helpers/ttlCache.js';
 
 const router = express.Router();
 
@@ -91,7 +92,7 @@ router.get('/game-sessions/popular', async (req, res) => {
 
 router.get('/app-version-policy', async (req, res) => {
   try {
-    const policy = await getVersionPolicy();
+    const policy = await cached('versionPolicy', 60_000, getVersionPolicy);
     return res.json(policy);
   } catch (error) {
     console.error('App version policy error:', error.message);

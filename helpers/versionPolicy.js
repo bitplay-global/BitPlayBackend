@@ -1,4 +1,5 @@
 import AppSettings from "../models/AppSettings.js";
+import { clear } from "./ttlCache.js";
 
 const KEY_VERSION_POLICY = "appVersionPolicy";
 
@@ -102,6 +103,7 @@ export async function setVersionPolicy(policyInput) {
     { $set: { value: policy } },
     { upsert: true, new: true }
   );
+  clear('versionPolicy');
   return policy;
 }
 

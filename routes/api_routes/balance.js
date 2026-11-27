@@ -70,9 +70,6 @@ router.post("/balance", async (req, res) => {
     balance.BTC = numericAmount;
     await balance.save();
 
-    console.log(
-      `Synced BTC session balance for User: ${userId}, Balance: ${numericAmount}`
-    );
 
     res.json({ success: true, balance });
   } catch (err) {
