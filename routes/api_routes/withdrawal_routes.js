@@ -400,6 +400,41 @@ router.get("/limits", async (req, res) => {
 /**
  * GET withdrawals by userId (for user dashboard / mobile)
  */
+/**
+ * Users flagged in a restricted country (RESTRICTED_COUNTRIES,
+ * helpers/userCountry.js) cannot withdraw. Every app version shows the
+ * server's `error` text when a withdrawal is refused, so the user reads why.
+ */
+const RESTRICTED_WITHDRAWAL_MESSAGE =
+  "Withdrawals are not available in your region. Because of international sanctions, BitPlay cannot send payments to this region.";
+
+async function refuseRestrictedCountry(userId, res, route) {
+  if (!userId) return false;
+  let country;
+  try {
+    country = await assessUserCountryById(userId);
+  } catch (e) {
+    console.error(`[withdrawals] country check failed for ${userId}:`, e.message);
+    return false; // the admin approval step checks again
+  }
+  if (!country.restricted) return false;
+  console.warn(`[withdrawals] refused for restricted country: user ${userId} (${country.restrictedBy.join("; ")}) on ${route}`);
+  res.status(403).json({ error: RESTRICTED_WITHDRAWAL_MESSAGE, code: "RESTRICTED_COUNTRY" });
+  return true;
+}
+
+/** Can this user withdraw at all? The app checks before showing the form. */
+router.get("/eligibility/:userId", async (req, res) => {
+  try {
+    const country = await assessUserCountryById(req.params.userId);
+    res.json(country.restricted
+      ? { allowed: false, code: "RESTRICTED_COUNTRY", message: RESTRICTED_WITHDRAWAL_MESSAGE }
+      : { allowed: true });
+  } catch (err) {
+    res.json({ allowed: true }); // never block on a failed check; submission checks again
+  }
+});
+
 router.get("/user/:userId", async (req, res) => {
   try {
     const withdrawals = await Withdrawal.find({
@@ -434,6 +469,7 @@ router.post("/", requireWithdrawalAccess, async (req, res) => {
     if (!userId || !toAddress || amountNumeric == null || amountNumeric === "") {
       return res.status(400).json({ error: "Missing required fields" });
     }
+    if (await refuseRestrictedCountry(userId, res, "POST /withdrawals")) return;
     if (amountBtc == null || amountBtc === "") {
       return res
         .status(400)
@@ -1276,6 +1312,7 @@ router.post("/create-speed-payment", requireWithdrawalAccess, async (req, res) =
 
     const usersCollection = mongoose.connection.collection("users");
     const metadataUserIdString = String(metadata.user_id || "");
+    if (await refuseRestrictedCountry(metadataUserIdString, res, "POST /withdrawals/create-speed-payment")) return;
     const metadataUserObjectId =
       mongoose.Types.ObjectId.isValid(metadataUserIdString) && metadataUserIdString.length === 24
         ? new mongoose.Types.ObjectId(metadataUserIdString)

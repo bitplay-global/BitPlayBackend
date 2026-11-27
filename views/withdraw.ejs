@@ -334,10 +334,19 @@
       hideWithdrawalError();
       var row = btn.closest('tr');
       var id = row.dataset.id;
-      if (!confirm('Reject this withdrawal?')) return;
+      // Two-click confirm on the button itself. A browser confirm() pop-up can
+      // be silently suppressed by Chrome after many dialogs, and Reject then
+      // did nothing at all.
+      if (btn.dataset.armed !== '1') {
+        btn.dataset.armed = '1';
+        btn.textContent = 'Click again to reject';
+        setTimeout(function () { if (btn.dataset.armed === '1') { btn.dataset.armed = ''; btn.textContent = 'Reject'; } }, 5000);
+        return;
+      }
+      btn.dataset.armed = '';
       var rowButtons = row.querySelectorAll('.approve-btn, .reject-btn');
       rowButtons.forEach(function (b) { b.disabled = true; });
-      var originalText = btn.textContent;
+      var originalText = 'Reject';
       btn.textContent = 'Rejecting…';
       var unlock = function () { rowButtons.forEach(function (b) { b.disabled = false; }); btn.textContent = originalText; };
       try {

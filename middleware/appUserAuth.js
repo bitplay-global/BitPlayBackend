@@ -40,6 +40,7 @@ const USER_PATH_PATTERNS = [
   "/transactions/last7days/:userId",
   "/subscriptionplans/hashpower/:userId",
   "/withdrawals/user/:userId",
+  "/withdrawals/eligibility/:userId",
   "/notification-preferences/:userId",
   "/deposit-address/:userId/:asset",
   "/deposit-address/:userId",
