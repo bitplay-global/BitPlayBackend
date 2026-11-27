@@ -3,10 +3,12 @@ import SubscriptionPlan from '../../models/SubscriptionPlan.js';
 import Userplan from '../../models/UserPlans.js';
 import { v4 as uuidv4 } from 'uuid';
 import { requireAdminAuth } from "../../middleware/requireAdminAuth.js";
+import { cached, clear } from '../../helpers/ttlCache.js';
 
 const router = express.Router();
 
 router.post('/create', requireAdminAuth, async (req, res) => {
+  res.on('finish', () => clear('plans'));
   try {
     const { name, hashrate, hashrate_unit, duration, maintenance_cost, plan_cost, apple_identifier, google_identifier } = req.body;
 
@@ -90,7 +92,7 @@ router.post('/create_user_sub', async (req, res) => {
 
 router.get('/', async (req, res) => {
   try {
-    const plans = await SubscriptionPlan.find().sort({ plan_cost: 1 });
+    const plans = await cached('plans', 60_000, () => SubscriptionPlan.find().sort({ plan_cost: 1 }));
     res.status(200).json({ success: true, plans });
   } catch (err) {
     console.error('Error fetching subscription plans:', err);
@@ -99,6 +101,7 @@ router.get('/', async (req, res) => {
 });
 
 router.delete('/:id', requireAdminAuth, async (req, res) => {
+  res.on('finish', () => clear('plans'));
   try {
     const { id } = req.params;
 

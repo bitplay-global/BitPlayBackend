@@ -1,6 +1,7 @@
 // api_routes/google_ads.js
 import express from "express";
 import GoogleAds from '../../models/GoogleAds.js';
+import { cached } from '../../helpers/ttlCache.js';
 
 const router = express.Router();
 
@@ -31,9 +32,7 @@ router.get('/ids', async (req, res) => {
     const { production } = req.query;
     const isProduction = production === 'true';
 
-    console.log("GoogleAds Request!!", production);
-
-    const adDocs = await GoogleAds.find({ production: isProduction }).lean();
+    const adDocs = await cached(`ads:${isProduction}`, 60_000, () => GoogleAds.find({ production: isProduction }).lean());
     // console.log("GoogleAds - AdDocs", adDocs);
 
     const ads = {

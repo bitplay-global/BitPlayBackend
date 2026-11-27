@@ -1,13 +1,14 @@
 import express from 'express';
 import FAQ from '../../models/FAQs.js';
 import { requireAdminAuth } from "../../middleware/requireAdminAuth.js";
+import { cached, clear } from '../../helpers/ttlCache.js';
 
 const router = express.Router();
 
 // GET: Fetch all FAQs
 router.get('/', async (req, res) => {
   try {
-    const faqs = await FAQ.find().sort({ date_created: -1 });
+    const faqs = await cached('faqs', 60_000, () => FAQ.find().sort({ date_created: -1 }));
     res.status(200).json({ success: true, faqs });
   } catch (err) {
     console.error('Error fetching FAQs:', err);
@@ -17,6 +18,7 @@ router.get('/', async (req, res) => {
 
 // POST: Create a new FAQ (admin)
 router.post('/create', requireAdminAuth, async (req, res) => {
+  res.on('finish', () => clear('faqs'));
   try {
     const { name, message } = req.body;
     const faq = new FAQ({ name, message });
@@ -30,6 +32,7 @@ router.post('/create', requireAdminAuth, async (req, res) => {
 
 // DELETE: Delete a FAQ by ID
 router.delete('/:id', requireAdminAuth, async (req, res) => {
+  res.on('finish', () => clear('faqs'));
   try {
     await FAQ.findByIdAndDelete(req.params.id);
     res.status(200).json({ success: true });

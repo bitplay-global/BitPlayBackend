@@ -162,15 +162,17 @@ router.post('/:userId', async (req, res) => {
 router.get('/:userId', async (req, res) => {
   try {
     const { userId } = req.params;
-    const active = await AdMultiplierPrivilege.find({
-      user: userId,
-      status: 'completed',
-      expires_at: { $gt: new Date() },
-    })
-      .sort({ purchase_date: -1 })
-      .select('-__v');
-
-    const effectiveMultiplier = await AdMultiplierPrivilege.getEffectiveMultiplier(userId);
+    // Independent queries: run together (each is a ~65 ms Atlas round trip).
+    const [active, effectiveMultiplier] = await Promise.all([
+      AdMultiplierPrivilege.find({
+        user: userId,
+        status: 'completed',
+        expires_at: { $gt: new Date() },
+      })
+        .sort({ purchase_date: -1 })
+        .select('-__v'),
+      AdMultiplierPrivilege.getEffectiveMultiplier(userId),
+    ]);
 
     return res.status(200).json({
       success: true,
