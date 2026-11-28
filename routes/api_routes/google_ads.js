@@ -37,8 +37,8 @@ router.get('/ids', async (req, res) => {
 
     // interstitialId is optional: null until an admin sets one (Settings).
     const ads = {
-      ios: { interstitialId: null },
-      android: { interstitialId: null }
+      ios: { interstitialId: null, gamInterstitialId: null },
+      android: { interstitialId: null, gamInterstitialId: null }
     };
 
     adDocs.forEach((ad) => {
@@ -56,6 +56,9 @@ router.get('/ids', async (req, res) => {
       }
       if (ad.ad_type === 'interstitial' && ads[ad.platform]) {
         ads[ad.platform].interstitialId = ad.ad_id || null;
+      }
+      if (ad.ad_type === 'gam_interstitial' && ads[ad.platform]) {
+        ads[ad.platform].gamInterstitialId = ad.ad_id || null;
       }
     });
 

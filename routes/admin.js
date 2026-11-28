@@ -937,30 +937,34 @@ router.get('/settings', requireAuth, async (req, res) => {
 
 // Optional interstitial ad unit ids, per platform, production and test. Served
 // as ads.<platform>.interstitialId by GET /api/google-ads/ids (null when unset).
+// The gam_interstitial rows are the fallback demand source the app tries when
+// the AdMob unit has no fill (ads.<platform>.gamInterstitialId).
 const INTERSTITIAL_FIELDS = [
-  ['android', true, 'interstitialAndroidProd'],
-  ['ios', true, 'interstitialIosProd'],
-  ['android', false, 'interstitialAndroidTest'],
-  ['ios', false, 'interstitialIosTest'],
+  ['android', true, 'interstitialAndroidProd', 'interstitial'],
+  ['ios', true, 'interstitialIosProd', 'interstitial'],
+  ['android', false, 'interstitialAndroidTest', 'interstitial'],
+  ['ios', false, 'interstitialIosTest', 'interstitial'],
+  ['android', true, 'gamInterstitialAndroidProd', 'gam_interstitial'],
+  ['ios', true, 'gamInterstitialIosProd', 'gam_interstitial'],
 ];
 
 async function loadInterstitialIds() {
-  const rows = await GoogleAds.find({ ad_type: 'interstitial' }).lean();
+  const rows = await GoogleAds.find({ ad_type: { $in: ['interstitial', 'gam_interstitial'] } }).lean();
   const out = {};
-  for (const [platform, production, field] of INTERSTITIAL_FIELDS) {
-    out[field] = rows.find(r => r.platform === platform && !!r.production === production)?.ad_id || '';
+  for (const [platform, production, field, adType] of INTERSTITIAL_FIELDS) {
+    out[field] = rows.find(r => r.ad_type === adType && r.platform === platform && !!r.production === production)?.ad_id || '';
   }
   return out;
 }
 
 router.post('/settings/interstitial-ids', requireAuth, async (req, res) => {
   try {
-    for (const [platform, production, field] of INTERSTITIAL_FIELDS) {
+    for (const [platform, production, field, adType] of INTERSTITIAL_FIELDS) {
       const value = typeof req.body?.[field] === 'string' ? req.body[field].trim() : '';
       if (value && !/^ca-app-pub-\d+[/~]\d+$|^\/[\w./-]+$/.test(value)) {
         throw new Error(`"${value}" does not look like an AdMob/GAM ad unit id.`);
       }
-      const filter = { platform, production, ad_type: 'interstitial' };
+      const filter = { platform, production, ad_type: adType };
       if (value) await GoogleAds.findOneAndUpdate(filter, { $set: { ad_id: value } }, { upsert: true });
       else await GoogleAds.deleteMany(filter);
     }
