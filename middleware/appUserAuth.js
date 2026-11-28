@@ -56,6 +56,7 @@ const USER_PATH_PATTERNS = [
   "/privileges/:userId",
   "/mining-sessions/status/:userId",
   "/referrals/rewards/:userId",
+  "/runner/profile/:userId",
 // Case-insensitive, like Express routing: "/USER_MINING/<id>" reaches the same
 // handler, so it must be matched here too.
 ].map(p => new RegExp("^" + p.replace(/:userId/, "([^/]+)").replace(/:\w+/g, "[^/]+") + "/?$", "i"));

@@ -35,9 +35,10 @@ router.get('/ids', async (req, res) => {
     const adDocs = await cached(`ads:${isProduction}`, 60_000, () => GoogleAds.find({ production: isProduction }).lean());
     // console.log("GoogleAds - AdDocs", adDocs);
 
+    // interstitialId is optional: null until an admin sets one (Settings).
     const ads = {
-      ios: {},
-      android: {}
+      ios: { interstitialId: null },
+      android: { interstitialId: null }
     };
 
     adDocs.forEach((ad) => {
@@ -52,6 +53,9 @@ router.get('/ids', async (req, res) => {
       }
       if (ad.ad_type === 'gam_home_banner') {
         ads[ad.platform].gamHomeBannerId = ad.ad_id;
+      }
+      if (ad.ad_type === 'interstitial' && ads[ad.platform]) {
+        ads[ad.platform].interstitialId = ad.ad_id || null;
       }
     });
 

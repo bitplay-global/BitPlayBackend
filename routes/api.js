@@ -30,6 +30,7 @@ import purchase_handles from './api_routes/purchases.js'
 import privilege_handles from './api_routes/privileges.js'
 import news_handles from './api_routes/news.js'
 import mining_session_handles from './api_routes/mining-session-handles.js'
+import runner_handles from './api_routes/runner.js'
 import { getDashboardStats, getDashboardStatsFiltered } from '../helpers/dashboardStats.js';
 import { requireAdminAuth } from "../middleware/requireAdminAuth.js";
 import { getVersionPolicy } from '../helpers/versionPolicy.js';
@@ -58,6 +59,11 @@ router.get(['/deposit-address/:userId', '/deposit-address/:userId/:asset'], rate
 router.post('/help/create', rateLimit({ name: 'support-ticket', windowMs: MIN15, max: 10 }));
 router.post('/firebase_tokens/mining-stopped', rateLimit({ name: 'push-trigger', windowMs: MIN15, max: 30 }));
 router.post(['/daily-rewards/claim', '/claim_daily_miner', '/user_mining/:game-history/claim', '/user_mining/trading-claim'], rateLimit({ name: 'reward-claim', windowMs: MIN15, max: 60 }));
+// Bit Runner (Runner Points only; see routes/api_routes/runner.js).
+router.post('/runner/start', rateLimit({ name: 'runner-start', windowMs: MIN15, max: 40 }));
+router.post(['/runner/stage', '/runner/double', '/runner/revive', '/runner/end'], rateLimit({ name: 'runner-run', windowMs: MIN15, max: 300 }));
+router.post(['/runner/shop/buy', '/runner/equip'], rateLimit({ name: 'runner-shop', windowMs: MIN15, max: 60 }));
+router.post('/runner/billboard-events', rateLimit({ name: 'runner-billboard-events', windowMs: MIN15, max: 60 }));
 
 /**
  * BTC/USD price, so the app has a source of its own when CoinGecko and Binance
@@ -348,6 +354,7 @@ router.use('/purchases', purchase_handles);
 router.use('/privileges', privilege_handles);
 router.use('/news', news_handles);
 router.use('/mining-sessions', mining_session_handles);
+router.use('/runner', runner_handles);
 
 
 export default router;
