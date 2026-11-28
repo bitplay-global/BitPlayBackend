@@ -211,6 +211,17 @@ UserMiningSchema.methods.checkAndApplyDailyLoss = function() {
   const msPerDay = 24 * 60 * 60 * 1000;
   const daysPassed = Math.floor((now - lastCheck) / msPerDay);
 
+  // Retired 2026-11-28: purchased mining power no longer shrinks when the
+  // daily ads are skipped. Paid value must not depend on watching ads (App
+  // Store 3.1.2(a), Play subscriptions policy). The day counter still rolls
+  // over; any old loss is cleared so every app version shows none.
+  if (daysPassed > 0 || this.lossTracking.cumulative_loss > 0) {
+    this.lossTracking.cumulative_loss = 0;
+    this.lossTracking.daily_ads_watched = 0;
+    this.lossTracking.last_check_date = now;
+  }
+  return;
+  // eslint-disable-next-line no-unreachable
   if (daysPassed > 0) {
     const adsRequired = this.lossTracking.daily_ads_required || 10;
     const adsWatched = this.lossTracking.daily_ads_watched || 0;
@@ -246,7 +257,8 @@ UserMiningSchema.methods.getStreakBonusGh = function() {
 UserMiningSchema.methods.getEffectiveHashpower = function() {
   const totalHashpower = this.hashpower || 0;
   // Apply cumulative loss (e.g., 3% loss per cumulative_loss)
-  const lossPercentage = this.lossTracking.cumulative_loss || 0;
+  // Loss no longer applies (see checkAndApplyDailyLoss).
+  const lossPercentage = 0;
   const baseEffective = totalHashpower * (1 - lossPercentage / 100);
   const streakBonusGh = this.getStreakBonusGh ? this.getStreakBonusGh() : 0;
   return Math.max(0, baseEffective) + streakBonusGh;
