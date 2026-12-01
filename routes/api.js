@@ -31,6 +31,7 @@ import privilege_handles from './api_routes/privileges.js'
 import news_handles from './api_routes/news.js'
 import mining_session_handles from './api_routes/mining-session-handles.js'
 import runner_handles from './api_routes/runner.js'
+import games_handles from './api_routes/games.js'
 import { getDashboardStats, getDashboardStatsFiltered } from '../helpers/dashboardStats.js';
 import { requireAdminAuth } from "../middleware/requireAdminAuth.js";
 import { getVersionPolicy } from '../helpers/versionPolicy.js';
@@ -64,6 +65,8 @@ router.post('/runner/start', rateLimit({ name: 'runner-start', windowMs: MIN15, 
 router.post(['/runner/stage', '/runner/double', '/runner/revive', '/runner/end'], rateLimit({ name: 'runner-run', windowMs: MIN15, max: 300 }));
 router.post(['/runner/shop/buy', '/runner/equip'], rateLimit({ name: 'runner-shop', windowMs: MIN15, max: 60 }));
 router.post('/runner/billboard-events', rateLimit({ name: 'runner-billboard-events', windowMs: MIN15, max: 60 }));
+// Game Zone mini-game wins, paid in Play Points (see routes/api_routes/games.js).
+router.post('/games/claim', rateLimit({ name: 'games-claim', windowMs: MIN15, max: 120 }));
 
 /**
  * BTC/USD price, so the app has a source of its own when CoinGecko and Binance
@@ -355,6 +358,7 @@ router.use('/privileges', privilege_handles);
 router.use('/news', news_handles);
 router.use('/mining-sessions', mining_session_handles);
 router.use('/runner', runner_handles);
+router.use('/games', games_handles);
 
 
 export default router;

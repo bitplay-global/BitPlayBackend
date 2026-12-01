@@ -31,6 +31,7 @@
     "test:purchases": "node tests/purchase-verification.test.mjs",
     "test:revenuecat": "node tests/revenuecat-webhook.test.mjs",
     "test:dashboard-stats": "node tests/dashboard-stats-privileges.test.mjs",
+    "test:game-points": "node tests/game-points.test.mjs",
     "test:runner": "node tests/runner-rules.test.mjs && node tests/ssrf-guard.test.mjs && node tests/runner-api.test.mjs",
     "check:models": "node scripts/check-model-indexes.js",
     "check:security": "sh scripts/security-checks.sh"

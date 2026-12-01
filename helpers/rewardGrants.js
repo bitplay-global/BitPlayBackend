@@ -51,6 +51,19 @@ export function maxGameGhPerDay() {
 
 const isNum = v => typeof v === "number" && Number.isFinite(v);
 
+/** A game win the app labels with the game's name (daily rewards are unlabelled). */
+export const isLabelledGame = body => typeof body?.game === "string" && body.game.trim() !== "";
+
+/** Reason given when GAME_GH_CUTOFF stops labelled game wins paying GH/s. */
+export const GAME_GH_CUTOFF_REASON = "games now pay Play Points — please update the app";
+
+/**
+ * GAME_GH_CUTOFF=true: labelled game wins through POST /api/user_mining grant
+ * 0 GH/s (games pay Play Points via /api/games/claim). Off by default so old
+ * apps keep working; unlabelled daily rewards are never affected.
+ */
+export const gameGhCutoff = () => process.env.GAME_GH_CUTOFF === "true";
+
 /** Which kind of reward a POST /api/user_mining body is asking for. */
 export function classifyGrant(body) {
   const hp = Number(body?.hashpower);
@@ -61,8 +74,11 @@ export function classifyGrant(body) {
   return "game";
 }
 
-/** Day bookkeeping: the counter for `today`, never letting the day go backwards. */
-function dayCounter(storedDay, storedCount, today) {
+/**
+ * Day bookkeeping: the counter for `today`, never letting the day go backwards.
+ * Also used for the Play Points budget (helpers/playPoints.js).
+ */
+export function dayCounter(storedDay, storedCount, today) {
   // No day recorded yet (records from before this existed): the stored count
   // is taken to be today's, so deploying this doesn't reopen today's limits.
   if (!storedDay) return { day: today, used: Number(storedCount) || 0 };
@@ -81,6 +97,7 @@ function dayCounter(storedDay, storedCount, today) {
  * @param {number} [ctx.maxGameGrant]   largest single game/daily-reward grant
  * @param {string} [ctx.legacyDay]      local day the record was last written,
  *                                      for records that predate adCountDay
+ * @param {boolean} [ctx.ghCutoff]      labelled game wins grant 0 (GAME_GH_CUTOFF)
  * @returns {{kind:string, requested:number, granted:number, reason:string|null,
  *            adCapReached:boolean, set:object}}
  *   `set` holds the counter fields to store alongside the grant.
@@ -144,6 +161,10 @@ export function decideGrant(body, record, ctx) {
   }
 
   // game
+  if (ctx.ghCutoff && isLabelledGame(body)) {
+    out.reason = GAME_GH_CUTOFF_REASON;
+    return out;
+  }
   return applyGameBudget(out, record, today, requested, ctx.maxGameGrant);
 }
 

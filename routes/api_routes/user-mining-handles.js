@@ -5,12 +5,13 @@ import DailyFreeMiner from "../../models/DailyMiner.js";
 import AdMultiplierPrivilege from "../../models/AdMultiplierPrivilege.js";
 import DailyReward from "../../models/DailyReward.js";
 import {
-  trustedDay, isPlausibleDay, isPlausibleOffset, isValidTimeZone, isPlausibleTimestamp, dayFromLocalTime,
+  requestDayString, isPlausibleDay, isPlausibleOffset, isValidTimeZone, isPlausibleTimestamp, dayFromLocalTime,
 } from "../../helpers/clientTime.js";
 import { computeStreak } from "../../helpers/streak.js";
-import { recordGameReward, gameStreak, weeklyLeaderboard, myWeek } from "../../helpers/gameEngagement.js";
+import { recordGameReward, recordGamePoints, gameStreak, weeklyLeaderboard, myWeek } from "../../helpers/gameEngagement.js";
+import { creditGamePoints, ensurePointsProfile, POINTS_PER_GH } from "../../helpers/playPoints.js";
 import {
-  decideGrant, applyGameBudget, adCounter, privilegeGhFromRows, DEFAULT_MAX_GAME_GRANT_GH,
+  decideGrant, applyGameBudget, adCounter, privilegeGhFromRows, DEFAULT_MAX_GAME_GRANT_GH, gameGhCutoff,
 } from "../../helpers/rewardGrants.js";
 import {
   getUserLocalDateStr,
@@ -57,19 +58,8 @@ async function maxGameGrantGh() {
   return maxGameGrantCache.value;
 }
 
-/**
- * The user's local day for a request (streak and daily limits). Client dates
- * are used only when they are "today" in some real timezone; a future or
- * impossible date is ignored and the server's clock decides instead
- * (helpers/clientTime.js). Logged so tampering is visible.
- */
-function requestDayString({ local_time, offset, local_start_time, storedOffset }, userId) {
-  const t = trustedDay({ local_time, offset, local_start_time, storedOffset });
-  if (t.ignored.length) {
-    console.warn(`[ClientTime] user ${userId}: ignored implausible ${t.ignored.join(", ")}; using ${t.day} (${t.source})`);
-  }
-  return t.day;
-}
+// The user's local day for a request: requestDayString in helpers/clientTime.js
+// (shared with /api/games/claim).
 
 const isSameLocalDay = (date1, date2) =>
   date1.getFullYear() === date2.getFullYear() &&
@@ -477,7 +467,7 @@ router.post("/", async (req, res) => {
           }, { tier: 1 }).lean())
           : [];
         grant = decideGrant(req.body, existingRecord, {
-          today: todayStr, privilegeGh, legacyDay, maxGameGrant: await maxGameGrantGh(),
+          today: todayStr, privilegeGh, legacyDay, maxGameGrant: await maxGameGrantGh(), ghCutoff: gameGhCutoff(),
         });
         Object.assign(updateData, grant.set);
         if (grant.adCapReached) adCapReached = true;
@@ -786,6 +776,8 @@ router.post('/trading-claim', async (req, res) => {
     if (!trade) {
       return res.status(404).json({ success: false, message: 'Trade not found' });
     }
+    // Current app builds: the win pays Play Points, not GH/s.
+    if (req.body.currency === 'points') return claimTradeInPoints(req, res, mining, trade);
     if (trade.claimed) {
       return res.json({ success: true, message: 'Already claimed', stockGameBonus: mining.stockGameBonus || 0 });
     }
@@ -820,6 +812,43 @@ router.post('/trading-claim', async (req, res) => {
 });
 
 const WIN_GH_REWARD_SERVER = 10;
+
+/**
+ * trading-claim with currency 'points': same won-trade rules as the GH/s
+ * claim, but the reward (GH x POINTS_PER_GH) is Play Points, charged against
+ * the Play Points daily budget (helpers/playPoints.js). The trade is marked
+ * claimed atomically first, so a repeated or concurrent claim pays once.
+ */
+async function claimTradeInPoints(req, res, mining, trade) {
+  const { user_id, tradeId } = req.body;
+  const user = String(user_id).trim().toLowerCase();
+  const done = (reward, balance, message, bonus = null) => res.json({
+    success: true, reward, balance, currency: 'points', game_streak_bonus: bonus, message,
+  });
+  const marked = trade.claimed ? { modifiedCount: 0 } : await UserMiningDetail.updateOne(
+    { _id: mining._id, tradingHistory: { $elemMatch: { tradeId, claimed: { $ne: true } } } },
+    { $set: { 'tradingHistory.$.claimed': true } },
+  );
+  if (!marked.modifiedCount) {
+    const p = await ensurePointsProfile(user);
+    return done(0, p.points || 0, 'Already claimed');
+  }
+  const requestedGh = trade.won === true
+    ? Math.min(Number(trade.miningGh) || WIN_GH_REWARD_SERVER, MAX_TRADING_WIN_GH)
+    : 0;
+  const requested = Math.round(Math.max(0, requestedGh) * POINTS_PER_GH);
+  const today = requestDayString({ local_time: req.body.local_time, offset: req.body.offset, storedOffset: mining.offset }, user_id);
+  const c = await creditGamePoints({ user, points: requested, today });
+  if (c.granted < requested) {
+    console.warn(`[PlayPoints] user ${user} trading: asked ${requested}, granted ${c.granted} (${c.reason})`);
+  }
+  const bonus = c.granted > 0
+    ? await recordGamePoints({ userId: user, points: c.granted, day: c.day, source: 'trading', game: 'BTC Trading' })
+    : null;
+  return done(c.granted, c.balance + (bonus?.points || 0),
+    c.granted > 0 ? 'Reward claimed' : (trade.won === true ? 'Daily Play Points limit reached' : 'No reward for a lost trade'),
+    bonus);
+}
 
 // Game Zone: this user's game streak, this week's leaderboard and their rank.
 router.get('/game-engagement/:userId', async (req, res) => {

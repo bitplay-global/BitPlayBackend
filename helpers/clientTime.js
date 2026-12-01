@@ -108,3 +108,17 @@ export function trustedDay({ local_time, offset, local_start_time, storedOffset 
 export function isFutureDay(dayStr, now = Date.now()) {
   return typeof dayStr === "string" && /^\d{4}-\d{2}-\d{2}$/.test(dayStr) && dayStr > plausibleDayRange(now).max;
 }
+
+/**
+ * The user's local day for a reward request (streak and daily limits): client
+ * dates are used only when they are "today" in some real timezone; otherwise
+ * the server's clock decides. Refused values are logged so tampering is
+ * visible. Shared by /api/user_mining and /api/games/claim.
+ */
+export function requestDayString({ local_time, offset, local_start_time, storedOffset } = {}, userId, now = Date.now()) {
+  const t = trustedDay({ local_time, offset, local_start_time, storedOffset }, now);
+  if (t.ignored.length) {
+    console.warn(`[ClientTime] user ${userId}: ignored implausible ${t.ignored.join(", ")}; using ${t.day} (${t.source})`);
+  }
+  return t.day;
+}

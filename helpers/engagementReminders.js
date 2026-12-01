@@ -15,7 +15,8 @@ import mongoose from 'mongoose';
 import GameRewardLog from '../models/GameRewardLog.js';
 import UserMiningDetail from '../models/UserMiningDetails.js';
 import { sendBulkNotifications } from '../services/notificationService.js';
-import { gameStreak, weeklyLeaderboard, cycleDay, GAME_STREAK_BONUS } from './gameEngagement.js';
+import { gameStreak, weeklyLeaderboard, cycleDay } from './gameEngagement.js';
+import { GAME_STREAK_BONUS_POINTS } from './playPoints.js';
 
 const ReminderLogSchema = new mongoose.Schema({
   user: { type: String, required: true },
@@ -81,11 +82,11 @@ export async function sendStreakReminders({ now = new Date(), send = sendBulkNot
   let sent = 0;
   for (const [days, users] of groups) {
     // Playing today makes today streak day days+1; does that day pay?
-    const bonus = GAME_STREAK_BONUS[cycleDay(days + 1)];
+    const bonus = GAME_STREAK_BONUS_POINTS[cycleDay(days + 1)];
     const r = await send(users, {
       title: `🔥 Your ${days}-day game streak ends at midnight`,
       body: bonus
-        ? `Win one game today to keep it — today pays a +${bonus} GH/s streak bonus!`
+        ? `Win one game today to keep it — today pays a +${bonus} Play Points streak bonus!`
         : 'Win and claim one game today to keep your streak going.',
       data: { type: 'game_streak', screen: 'Games' },
     });
@@ -102,12 +103,12 @@ export async function sendLeaderboardReminders({ now = new Date(), send = sendBu
   for (const row of rows) {
     if (!(await claimSlot(row.userId, 'leaderboard', day))) continue;
     const ahead = rows[row.rank - 2];
-    const gap = ahead ? Math.max(0.1, Math.round((ahead.gh - row.gh) * 10) / 10) : 0;
+    const gap = ahead ? Math.max(1, Math.round(ahead.points - row.points)) : 0;
     const r = await send([row.userId], {
       title: row.rank === 1 ? '🏆 You are #1 this week!' : `🏆 You're #${row.rank} on this week's leaderboard`,
       body: row.rank === 1
         ? 'Keep playing to hold the top spot — the board resets Monday.'
-        : `Just ${gap} GH/s behind #${row.rank - 1}. The board resets Monday — play now!`,
+        : `Just ${gap} Play Points behind #${row.rank - 1}. The board resets Monday — play now!`,
       data: { type: 'leaderboard', screen: 'Games' },
     });
     sent += r?.sent || 0;

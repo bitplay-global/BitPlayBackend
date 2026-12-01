@@ -6,16 +6,24 @@
  * once the reward limits in helpers/rewardGrants.js have allowed it.
  *
  * Streak: a day counts when the user claims at least one game reward that
- * local day. Days 3, 5 and 7 of a run give bonus mining power for 24 hours
- * (BonusGrant, removed by the hourly cron); after day 7 the cycle starts
- * again, so day 10 pays like day 3. Each streak day can pay once.
+ * local day. Days 3, 5 and 7 of a run pay a bonus; after day 7 the cycle
+ * starts again, so day 10 pays like day 3. Each streak day can pay once.
+ * Current app builds claim Play Points (recordGamePoints) and the bonus is
+ * Play Points (GAME_STREAK_BONUS_POINTS); old builds still claim GH/s
+ * (recordGameReward) and get bonus mining power for 24 hours (BonusGrant,
+ * removed by the hourly cron).
  *
- * Leaderboard: GH/s claimed from games since Monday 00:00 UTC, top 20, names
- * shortened to "First L." -- never an email.
+ * Leaderboard: score since Monday 00:00 UTC = Play Points + GH/s x
+ * POINTS_PER_GH (so GH/s-era wins in the transition week count fairly), top
+ * 20, names shortened to "First L." -- never an email.
  */
 import mongoose from 'mongoose';
 import GameRewardLog from '../models/GameRewardLog.js';
 import { grantBonus } from './bonusGrants.js';
+import BonusGrant from '../models/BonusGrant.js';
+import PlayPointsBonus from '../models/PlayPointsBonus.js';
+import RunnerProfile from '../models/RunnerProfile.js';
+import { GAME_STREAK_BONUS_POINTS, POINTS_PER_GH, gameScore } from './playPoints.js';
 
 export const GAME_STREAK_BONUS = { 3: 10, 5: 20, 7: 30 };
 const CYCLE = 7;
@@ -47,6 +55,7 @@ export async function gameStreak(userId, today) {
     cycleDay: pos,
     nextBonusDay: next,
     nextBonusGh: GAME_STREAK_BONUS[next],
+    nextBonusPoints: GAME_STREAK_BONUS_POINTS[next],
     daysToNextBonus: next > pos ? next - pos : CYCLE - pos + next,
   };
 }
@@ -76,6 +85,39 @@ export async function recordGameReward({ userId, gh, day, source = 'game', game 
     return r === 'granted' ? { bonusGh: bonus, streakDays: s.streakDays } : null;
   } catch (err) {
     console.warn(`[GameStreak] user ${userId}: ${err.message}`);
+    return null;
+  }
+}
+
+/**
+ * Records a mini-game win already credited in Play Points (helpers/playPoints.js
+ * creditGamePoints) and pays the streak bonus in Play Points when today
+ * completes day 3, 5 or 7 of the cycle. The bonus pays once per user and local
+ * day: the PlayPointsBonus key is unique, so concurrent claims can't both pay,
+ * and a day whose GH/s streak bonus an old app build already collected doesn't
+ * pay again. Never throws: a logging problem must not undo the credit.
+ * @returns {Promise<{ points:number, streakDays:number }|null>}
+ */
+export async function recordGamePoints({ userId, points, day, source = 'game', game = '', now = new Date() }) {
+  if (!(points > 0) || !userId || !day) return null;
+  const user = String(userId);
+  try {
+    await GameRewardLog.create({ user, gh: 0, points, day, source, game: String(game || '').trim().slice(0, 40), at: now });
+    const s = await gameStreak(user, day);
+    const bonus = GAME_STREAK_BONUS_POINTS[s.cycleDay];
+    if (!bonus) return null;
+    if (await BonusGrant.exists({ key: `gamestreak:${user}:${day}` })) return null;
+    try {
+      await PlayPointsBonus.create({ key: `gamestreakpts:${user}:${day}`, user, day, points: bonus, streakDays: s.streakDays, at: now });
+    } catch (err) {
+      if (err?.code === 11000) return null; // already paid today
+      throw err;
+    }
+    await RunnerProfile.updateOne({ user }, { $inc: { points: bonus, lifetimePoints: bonus } });
+    console.log(`[GameStreak] +${bonus} Play Points for user ${user}: streak day ${s.streakDays} (cycle day ${s.cycleDay})`);
+    return { points: bonus, streakDays: s.streakDays };
+  } catch (err) {
+    console.warn(`[GameStreak] user ${user} (points): ${err.message}`);
     return null;
   }
 }
@@ -120,14 +162,18 @@ export async function popularGames({ limit = 30, days = 30, now = new Date() } =
 
 let cache = { at: 0, week: 0, rows: [] };
 
+// Weekly score in an aggregation (unrounded; gameScore() rounds for display).
+const SCORE_EXPR = { $add: ['$points', { $multiply: ['$gh', POINTS_PER_GH] }] };
+
 /** Top `limit` players this week, refreshed at most every 5 minutes. */
 export async function weeklyLeaderboard({ limit = 20, now = new Date() } = {}) {
   const start = weekStart(now);
   if (cache.week === start.getTime() && now - cache.at < 5 * 60 * 1000) return { weekStart: start, rows: cache.rows };
   const top = await GameRewardLog.aggregate([
     { $match: { at: { $gte: start } } },
-    { $group: { _id: '$user', gh: { $sum: '$gh' }, wins: { $sum: 1 } } },
-    { $sort: { gh: -1, wins: -1 } },
+    { $group: { _id: '$user', gh: { $sum: '$gh' }, points: { $sum: { $ifNull: ['$points', 0] } }, wins: { $sum: 1 } } },
+    { $addFields: { score: SCORE_EXPR } },
+    { $sort: { score: -1, wins: -1 } },
     { $limit: limit },
   ]);
   const ids = top.map(t => t._id).filter(id => mongoose.Types.ObjectId.isValid(id)).map(id => new mongoose.Types.ObjectId(id));
@@ -139,26 +185,32 @@ export async function weeklyLeaderboard({ limit = 20, now = new Date() } = {}) {
     userId: t._id,
     name: displayName(byId.get(t._id) || { _id: t._id }),
     gh: Math.round(t.gh * 10) / 10,
+    points: gameScore(t.points, t.gh),
     wins: t.wins,
   }));
   cache = { at: now.getTime(), week: start.getTime(), rows };
   return { weekStart: start, rows };
 }
 
-/** This user's GH/s and rank this week (rank among everyone, not only the top). */
+/**
+ * This user's week: GH/s (old builds), `points` = leaderboard score
+ * (Play Points + GH/s x POINTS_PER_GH) and rank by that score among everyone.
+ */
 export async function myWeek(userId, now = new Date()) {
   const start = weekStart(now);
   const [mine] = await GameRewardLog.aggregate([
     { $match: { user: String(userId), at: { $gte: start } } },
-    { $group: { _id: null, gh: { $sum: '$gh' } } },
+    { $group: { _id: null, gh: { $sum: '$gh' }, points: { $sum: { $ifNull: ['$points', 0] } } } },
   ]);
   const gh = mine?.gh || 0;
-  if (!gh) return { gh: 0, rank: null };
+  const raw = (mine?.points || 0) + gh * POINTS_PER_GH;
+  if (!(raw > 0)) return { gh: 0, points: 0, rank: null };
   const ahead = await GameRewardLog.aggregate([
     { $match: { at: { $gte: start } } },
-    { $group: { _id: '$user', gh: { $sum: '$gh' } } },
-    { $match: { gh: { $gt: gh } } },
+    { $group: { _id: '$user', gh: { $sum: '$gh' }, points: { $sum: { $ifNull: ['$points', 0] } } } },
+    { $addFields: { score: SCORE_EXPR } },
+    { $match: { score: { $gt: raw } } },
     { $count: 'n' },
   ]);
-  return { gh: Math.round(gh * 10) / 10, rank: (ahead[0]?.n || 0) + 1 };
+  return { gh: Math.round(gh * 10) / 10, points: gameScore(mine.points, gh), rank: (ahead[0]?.n || 0) + 1 };
 }
