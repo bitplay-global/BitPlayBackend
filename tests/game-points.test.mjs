@@ -177,6 +177,23 @@ check('legacy claim (no flag): GH/s as before', r.body.success && r.body.reward 
 r = await tclaim({ tradeId: 'missing', currency: 'points' });
 check('unknown trade 404', r.status === 404);
 
+console.log('\n--- claim_id: retries credit once ---');
+delete process.env.MAX_GAME_POINTS_PER_DAY;
+const CID = uid();
+r = await claim({ user_id: CID, game: 'Lucky Dice', points: 30, claim_id: 'abc12345' });
+check('first claim with id credits', r.body.granted === 30 && r.body.balance === 30 && !r.body.duplicate, JSON.stringify(r.body));
+r = await claim({ user_id: CID, game: 'Lucky Dice', points: 30, claim_id: 'abc12345' });
+check('retry with same id: same result, no second credit', r.body.success && r.body.granted === 30 && r.body.duplicate === true
+  && r.body.balance === 30 && (await pts(CID)) === 30, JSON.stringify(r.body));
+const same = await Promise.all(Array.from({ length: 6 }, () => claim({ user_id: CID, game: 'Lucky Dice', points: 20, claim_id: 'race-0001' })));
+check('concurrent retries of one id credit once', (await pts(CID)) === 50 && same.every(x => x.status === 200), `${await pts(CID)}`);
+r = await claim({ user_id: CID, game: 'Lucky Dice', points: 10, claim_id: 'other-0001' });
+check('a new id credits again', r.body.granted === 10 && (await pts(CID)) === 60);
+r = await claim({ user_id: CID, game: 'Lucky Dice', points: 10, claim_id: 'bad id!' });
+check('malformed claim_id is 400', r.status === 400);
+r = await claim({ user_id: CID, game: 'Lucky Dice', points: 10 });
+check('claim without id still works', r.body.granted === 10 && (await pts(CID)) === 70);
+
 console.log('\n--- game-engagement score ---');
 await Log.deleteMany({});
 const A = uid(), B = uid(), C = uid();
