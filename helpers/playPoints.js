@@ -37,16 +37,16 @@ export const gameScore = (points, gh) => Math.round((Number(points) || 0) + (Num
  * Pure: how many of `requested` points to grant against the stored budget.
  * @returns {{ day:string, used:number, granted:number, reason:string|null }}
  */
-export function decidePoints(requested, profile, today) {
+export function decidePoints(requested, profile, today, maxPerClaim = MAX_POINTS_PER_CLAIM) {
   const { day, used } = dayCounter(profile?.gamePointsDay, profile?.gamePointsToday, today);
   const want = Math.max(0, Math.floor(Number(requested) || 0));
   const remaining = Math.max(0, maxGamePointsPerDay() - used);
-  const granted = Math.min(want, MAX_POINTS_PER_CLAIM, remaining);
+  const granted = Math.min(want, maxPerClaim, remaining);
   let reason = null;
   if (granted < want) {
-    reason = remaining <= 0 || remaining < Math.min(want, MAX_POINTS_PER_CLAIM)
+    reason = remaining <= 0 || remaining < Math.min(want, maxPerClaim)
       ? 'daily Play Points limit reached'
-      : `more than the largest game reward (${MAX_POINTS_PER_CLAIM})`;
+      : `more than the largest game reward (${maxPerClaim})`;
   }
   return { day, used, granted, reason };
 }
@@ -66,16 +66,18 @@ export async function ensurePointsProfile(user) {
 
 /**
  * Credits a mini-game win in Play Points, charged against the daily budget.
+ * `maxPerClaim` lets a game with its own server-side scoring (Bit Snake caps
+ * a game at 150) use a different per-claim cap; the daily budget is shared.
  * Atomic: the update only applies if the budget fields are still what was
  * read (otherwise it re-reads and retries), so concurrent claims can't
  * overspend the day.
  * @returns {Promise<{ granted:number, balance:number, day:string, reason:string|null }>}
  *   `day` is the budget day (never earlier than one already recorded).
  */
-export async function creditGamePoints({ user, points, today }) {
+export async function creditGamePoints({ user, points, today, maxPerClaim = MAX_POINTS_PER_CLAIM }) {
   for (let attempt = 0; attempt < 8; attempt++) {
     const p = await ensurePointsProfile(user);
-    const d = decidePoints(points, p, today);
+    const d = decidePoints(points, p, today, maxPerClaim);
     if (d.granted <= 0) return { granted: 0, balance: p.points || 0, day: d.day, reason: d.reason };
     const updated = await RunnerProfile.findOneAndUpdate(
       { _id: p._id, gamePointsDay: p.gamePointsDay ?? null, gamePointsToday: p.gamePointsToday ?? null },
