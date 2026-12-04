@@ -69,14 +69,14 @@ check('config catalog', JSON.stringify(c.mazes) === JSON.stringify([
   { id: 'cross', name: 'Cross', unlockScore: 40, price: 1500 }, { id: 'spiral', name: 'Spiral', unlockScore: 50, price: 2500 },
   { id: 'rooms', name: 'Rooms', unlockScore: 60, price: 4000 }])
   && c.skins.map(s => `${s.id}:${s.price}`).join() === 'snake_skin_classic:0,snake_skin_neon:1500,snake_skin_gold:4000,snake_skin_rainbow:9000'
-  && c.themes.map(s => `${s.id}:${s.price}`).join() === 'snake_theme_lcd:0,snake_theme_midnight:1000,snake_theme_sunset:2500', JSON.stringify(c));
+  && c.themes.map(s => `${s.id}:${s.price}`).join() === 'snake_theme_bitplay:0,snake_theme_lcd:0,snake_theme_midnight:1000,snake_theme_sunset:2500', JSON.stringify(c));
 
 const U = uid();
 r = await get(`/profile/${U}`);
 const p0 = r.body.profile;
 check('profile defaults', r.body.success && p0.points === 0 && p0.gamesPlayed === 0
   && JSON.stringify(p0.best) === '{"classic":0,"wrap":0,"maze":{"box":0,"tunnels":0,"cross":0,"spiral":0,"rooms":0}}'
-  && p0.owned.join() === 'snake_skin_classic,snake_theme_lcd' && p0.equipped.skin === 'snake_skin_classic' && p0.equipped.theme === 'snake_theme_lcd'
+  && p0.owned.join() === 'snake_skin_classic,snake_theme_bitplay,snake_theme_lcd' && p0.equipped.skin === 'snake_skin_classic' && p0.equipped.theme === 'snake_theme_bitplay'
   && p0.unlockedMazes.join() === 'box', JSON.stringify(r.body));
 check('wallet created on RunnerProfile', !!(await Profile.exists({ user: U })));
 await setPts(U, 321);
@@ -226,9 +226,11 @@ r = await post('/shop/buy', { user_id: S, item: 'maze_box' });
 check('maze_box is not for sale (unknown)', r.status === 400);
 r = await post('/shop/buy', { user_id: S, item: 'snake_skin_classic' });
 check('free item already owned 409', r.status === 409);
+r = await post('/shop/buy', { user_id: S, item: 'snake_theme_bitplay' });
+check('free BitPlay theme already owned 409', r.status === 409);
 await setPts(S, 3000);
 r = await post('/shop/buy', { user_id: S, item: 'snake_skin_neon' });
-check('buy skin', r.body.success && r.body.balance === 1500 && r.body.owned.includes('snake_skin_neon') && r.body.owned.includes('snake_theme_lcd')
+check('buy skin', r.body.success && r.body.balance === 1500 && r.body.owned.includes('snake_skin_neon') && r.body.owned.includes('snake_theme_bitplay') && r.body.owned.includes('snake_theme_lcd')
   && r.body.unlockedMazes.join() === 'box', JSON.stringify(r.body));
 r = await post('/shop/buy', { user_id: S, item: 'snake_skin_neon' });
 check('already owned 409, no charge', r.status === 409 && (await pts(S)) === 1500);
@@ -260,7 +262,7 @@ check('concurrent buys never overspend', (await pts(Q)) >= 0 && (await pts(Q)) =
 check('no duplicates in owned', new Set(qp.owned).size === qp.owned.length);
 
 r = await post('/equip', { user_id: S, skin: 'snake_skin_neon' });
-check('equip owned skin', r.body.success && r.body.equipped.skin === 'snake_skin_neon' && r.body.equipped.theme === 'snake_theme_lcd', JSON.stringify(r.body));
+check('equip owned skin', r.body.success && r.body.equipped.skin === 'snake_skin_neon' && r.body.equipped.theme === 'snake_theme_bitplay', JSON.stringify(r.body));
 r = await post('/equip', { user_id: S, theme: 'snake_theme_midnight' });
 check('equip unowned theme 403', r.status === 403);
 r = await post('/equip', { user_id: S, skin: 'snake_skin_gold', theme: 'snake_theme_lcd' });
@@ -270,7 +272,9 @@ check('theme id in skin slot 400', r.status === 400);
 r = await post('/equip', { user_id: S });
 check('nothing to equip 400', r.status === 400);
 r = await post('/equip', { user_id: S, skin: 'snake_skin_classic', theme: 'snake_theme_lcd' });
-check('free items always equippable', r.body.success && r.body.equipped.skin === 'snake_skin_classic');
+check('free items always equippable', r.body.success && r.body.equipped.skin === 'snake_skin_classic' && r.body.equipped.theme === 'snake_theme_lcd');
+r = await post('/equip', { user_id: S, theme: 'snake_theme_bitplay' });
+check('free BitPlay theme equippable', r.body.success && r.body.equipped.theme === 'snake_theme_bitplay', JSON.stringify(r.body));
 r = await get(`/profile/${S}`);
 check('profile shows owned and equipped', r.body.profile.owned.includes('snake_skin_neon') && r.body.profile.equipped.skin === 'snake_skin_classic' && r.body.profile.points === 700);
 

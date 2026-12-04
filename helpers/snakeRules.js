@@ -30,12 +30,13 @@ export const SKINS = [
   { id: 'snake_skin_rainbow', name: 'Rainbow', price: 9000 },
 ];
 export const THEMES = [
+  { id: 'snake_theme_bitplay', name: 'BitPlay', price: 0 },
   { id: 'snake_theme_lcd', name: 'LCD', price: 0 },
   { id: 'snake_theme_midnight', name: 'Midnight', price: 1000 },
   { id: 'snake_theme_sunset', name: 'Sunset', price: 2500 },
 ];
 export const FREE_ITEMS = [...SKINS, ...THEMES].filter(i => i.price === 0).map(i => i.id);
-export const DEFAULT_EQUIPPED = { skin: 'snake_skin_classic', theme: 'snake_theme_lcd' };
+export const DEFAULT_EQUIPPED = { skin: 'snake_skin_classic', theme: 'snake_theme_bitplay' };
 
 export const DEFAULT_SETTINGS = { enabled: true, pointsPerFood: 2, bestBonus: 20, maxPointsPerGame: 150 };
 

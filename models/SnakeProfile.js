@@ -19,7 +19,7 @@ const SnakeProfileSchema = new mongoose.Schema({
   owned: { type: [String], default: [] }, // bought items; free ones are implied
   equipped: {
     skin: { type: String, default: 'snake_skin_classic' },
-    theme: { type: String, default: 'snake_theme_lcd' },
+    theme: { type: String, default: 'snake_theme_bitplay' },
   },
   unlockedMazes: { type: [String], default: () => ['box'] },
   gamesPlayed: { type: Number, default: 0 },
