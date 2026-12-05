@@ -34,6 +34,7 @@
     "test:game-points": "node tests/game-points.test.mjs",
     "test:snake": "node tests/snake-api.test.mjs",
     "test:chase": "node tests/chase-api.test.mjs",
+    "test:match": "node tests/match-api.test.mjs",
     "test:runner": "node tests/runner-rules.test.mjs && node tests/ssrf-guard.test.mjs && node tests/runner-api.test.mjs",
     "check:models": "node scripts/check-model-indexes.js",
     "check:security": "sh scripts/security-checks.sh"
