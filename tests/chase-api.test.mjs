@@ -265,6 +265,23 @@ check('concurrent paid lives never overspend', pc.filter(z => z.status === 200).
 r = await post('/continue', { user_id: LP, session_id: sl3.body.session_id, method: 'gold' });
 check('bad method 400', r.status === 400 && r.body.code === 'BAD_METHOD');
 
+{
+  const ID = uid();
+  const si = await start(ID);
+  await setPts(ID, 1000);
+  r = await post('/continue', { user_id: ID, session_id: si.body.session_id, method: 'points', expect: 1 });
+  check('expect 1: charged once', r.body.success && r.body.balance === 900 && !r.body.duplicate);
+  r = await post('/continue', { user_id: ID, session_id: si.body.session_id, method: 'points', expect: 1 });
+  check('retry with expect 1: answered as done, not charged again', r.body.success && r.body.duplicate === true && r.body.balance === 900 && (await pts(ID)) === 900, JSON.stringify(r.body));
+  r = await post('/continue', { user_id: ID, session_id: si.body.session_id, method: 'points', expect: 2 });
+  check('expect 2: second life charged', r.body.success && r.body.balance === 800 && !r.body.duplicate);
+  r = await post('/continue', { user_id: ID, session_id: si.body.session_id, method: 'points', expect: 3 });
+  check('expect 3 over the limit: refused, no charge', r.status === 409 && (await pts(ID)) === 800);
+  const s2 = await start(ID);
+  r = await post('/continue', { user_id: ID, session_id: s2.body.session_id, method: 'points', expect: 2 });
+  check('expect 2 when 0 bought: refused (out of order)', r.status === 409 && (await pts(ID)) === 800);
+}
+
 console.log('\n--- life upgrades ---');
 const UP = uid();
 await start(UP);

@@ -120,6 +120,15 @@ check('failed item revive gave the slot back', s1doc.revivesUsed === 2 && s1doc.
   check('second points revive ok', r.body.success && r.body.totalPoints === 200);
   r = await post('/revive', { userId: PU, sessionId: PS, method: 'points' });
   check('third revive refused, no charge', r.status === 409 && (await Profile.findOne({ user: PU }).lean()).points === 200);
+  r = await post('/start', { userId: PU, platform: 'android', use: [] });
+  const PS2 = r.body.sessionId;
+  r = await post('/revive', { userId: PU, sessionId: PS2, method: 'points', expect: 1 });
+  check('expect 1 with too few points: refused, slot given back', r.status === 400 && r.body.code === 'INSUFFICIENT_POINTS' && (await Session.findById(PS2).lean()).revivesUsed === 0);
+  await Profile.updateOne({ user: PU }, { $set: { points: 1000 } });
+  r = await post('/revive', { userId: PU, sessionId: PS2, method: 'points', expect: 1 });
+  check('expect 1 after a refused try: charged', r.body.success && r.body.totalPoints === 600, JSON.stringify(r.body));
+  r = await post('/revive', { userId: PU, sessionId: PS2, method: 'points', expect: 1 });
+  check('retry expect 1: done, not charged again', r.body.success && r.body.duplicate === true && r.body.totalPoints === 600, JSON.stringify(r.body));
 }
 
 console.log('\n--- end ---');

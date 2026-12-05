@@ -63,19 +63,19 @@ check('level 2 locked before clearing 1', r.status === 403 && r.body.code === 'L
 r = await post('/start', { user_id: U, level: 0 });
 check('level 0 rejected', r.status === 400);
 r = await post('/start', { user_id: U, level: 1 });
-check('level 1 starts', r.body.success && typeof r.body.seed === 'number' && r.body.level.moves === 20 && r.body.level.target === 1000, JSON.stringify(r.body));
+check('level 1 starts', r.body.success && typeof r.body.seed === 'number' && r.body.level.moves === 20 && r.body.level.target === 2500, JSON.stringify(r.body));
 
 console.log('\n--- end: win, stars, unlock, points ---');
 let s = await start(U, 1);
-r = await end(U, s.body.session_id, win(2100));
+r = await end(U, s.body.session_id, win(5100));
 check('3-star first clear: 10 + 30 + 20 = 60', r.body.granted === 60 && r.body.stars === 3 && r.body.unlockedNext === true, JSON.stringify(r.body));
 check('logged as Bit Match', (await Log.find({ user: U, game: 'Bit Match' }).lean()).length === 1);
-r = await end(U, s.body.session_id, win(2100));
+r = await end(U, s.body.session_id, win(5100));
 check('end is idempotent', r.body.duplicate === true && r.body.granted === 60);
 r = await get(`/profile/${U}`);
 check('profile: unlocked 1, stars [3]', r.body.profile.unlocked === 1 && r.body.profile.stars.join() === '3', JSON.stringify(r.body.profile));
 s = await start(U, 1);
-r = await end(U, s.body.session_id, win(1200));
+r = await end(U, s.body.session_id, win(2600));
 check('replay: 1 star, no first-clear bonus, no unlock', r.body.granted === 20 && r.body.stars === 1 && r.body.unlockedNext === false, JSON.stringify(r.body));
 r = await get(`/profile/${U}`);
 check('best stars kept', r.body.profile.stars[0] === 3);
@@ -93,7 +93,7 @@ const reject = async (name, g, opts = {}) => {
   const rr = await end(P, ss.body.session_id, g);
   check(`rejected: ${name}`, rr.body.granted === 0 && rr.body.reason && (await Session.findById(ss.body.session_id).lean()).flagged === true, JSON.stringify(rr.body));
 };
-await reject('win below target', win(900));
+await reject('win below target', win(2400));
 await reject('too many moves', { ...win(2000), movesUsed: 21 });
 await reject('moves too fast', { ...win(2000), durationMs: 1000 });
 await reject('longer than the session', win(2000), { sec: 10 });
@@ -118,7 +118,7 @@ check('paid +5 moves charges 100', r.body.success && r.body.balance === 900);
 await post('/continue', { user_id: M, session_id: sid, method: 'points' });
 r = await post('/continue', { user_id: M, session_id: sid, method: 'points' });
 check('third paid top-up refused, no charge', r.status === 409 && r.body.code === 'NO_MOVES_LEFT' && (await pts(M)) === 800);
-r = await end(M, sid, { ...win(2000), movesUsed: 35 });
+r = await end(M, sid, { ...win(3000), movesUsed: 35 });
 check('20 + 5 ad + 10 paid = 35 moves accepted', r.body.granted > 0 && r.body.reason === null, JSON.stringify(r.body));
 s = await start(M, 1);
 await setPts(M, 100);
@@ -126,6 +126,23 @@ const cc = await Promise.all(Array.from({ length: 4 }, () => post('/continue', {
 check('concurrent paid top-ups never overspend', cc.filter(z => z.status === 200).length === 1 && (await pts(M)) === 0);
 r = await post('/continue', { user_id: M, session_id: s.body.session_id, method: 'free' });
 check('bad method 400', r.status === 400);
+
+{
+  const ID = uid();
+  const si = await start(ID, 1);
+  await setPts(ID, 500);
+  r = await post('/continue', { user_id: ID, session_id: si.body.session_id, method: 'points', expect: 1 });
+  r = await post('/continue', { user_id: ID, session_id: si.body.session_id, method: 'points', expect: 1 });
+  check('match: retried top-up not charged twice', r.body.success && r.body.duplicate === true && (await pts(ID)) === 400, JSON.stringify(r.body));
+  await end(ID, si.body.session_id, lose());
+  await MatchProfile.updateOne({ user: ID }, { $set: { 'boosters.hammer': 2 } });
+  r = await post('/booster', { user_id: ID, session_id: si.body.session_id, booster: 'hammer' });
+  check('booster on an ended level refused, not spent', r.status === 409 && (await MatchProfile.findOne({ user: ID }).lean()).boosters.hammer === 2);
+  const s3 = await start(ID, 1);
+  await MatchProfile.updateOne({ user: ID }, { $set: { 'boosters.shuffle': 0 } });
+  r = await post('/booster', { user_id: ID, session_id: s3.body.session_id, booster: 'shuffle' });
+  check('no booster: session count rolled back', r.status === 400 && (await Session.findById(s3.body.session_id).lean()).boostersUsed === 0);
+}
 
 console.log('\n--- boosters and themes ---');
 const B = uid();
@@ -160,7 +177,7 @@ r = await post('/equip', { user_id: B, theme: 'hammer' });
 check('booster is not a theme', r.status === 400);
 
 console.log('\n--- pure rules ---');
-check('levelDef mirrors the app', JSON.stringify(R.levelDef(1)) === JSON.stringify({ level: 1, moves: 20, target: 1000, kinds: 5, collect: null })
+check('levelDef mirrors the app', JSON.stringify(R.levelDef(1)) === JSON.stringify({ level: 1, moves: 20, target: 2500, kinds: 5, collect: null })
   && R.levelDef(11).kinds === 6 && R.levelDef(5).moves === 24 && R.levelDef(4).collect.count === 16);
 check('points: loss 0, 1-star 20, cap', R.matchPoints({ won: false, stars: 3 }) === 0 && R.matchPoints({ won: true, stars: 1 }) === 20
   && R.matchPoints({ won: true, stars: 3, firstClear: true }, { maxPointsPerGame: 50 }) === 50);

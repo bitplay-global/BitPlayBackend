@@ -228,11 +228,27 @@ router.post('/revive', handle(async (req, res) => {
   const method = req.body?.method;
   if (!user || !sessionId || !['item', 'ad', 'points'].includes(method)) return fail(res, 400, 'BAD_REQUEST', 'userId, sessionId and method are required.');
 
-  const filter = { _id: sessionId, user, ended: false, revivesUsed: { $lt: MAX_REVIVES_PER_SESSION } };
+  // `expect` (optional): revivesUsed after this revive; a retried paid revive
+  // whose first response was lost is answered as done instead of charged twice.
+  const expect = Number.isInteger(req.body?.expect) ? req.body.expect : null;
+  const filter = {
+    _id: sessionId, user, ended: false,
+    revivesUsed: expect == null ? { $lt: MAX_REVIVES_PER_SESSION } : (expect >= 1 && expect <= MAX_REVIVES_PER_SESSION ? expect - 1 : -1),
+  };
   const inc = { revivesUsed: 1 };
   if (method === 'ad') { filter.adRevivesUsed = { $lt: MAX_AD_REVIVES_PER_SESSION }; inc.adRevivesUsed = 1; }
   const reserved = await RunnerSession.findOneAndUpdate(filter, { $inc: inc }, { new: true, lean: true });
-  if (!reserved) return fail(res, 409, 'REVIVE_NOT_ALLOWED', 'No revives left for this run.');
+  if (!reserved) {
+    if (expect != null && method === 'points') {
+      const cur = await RunnerSession.findById(sessionId, { revivesUsed: 1 }).lean();
+      if ((cur?.revivesUsed || 0) >= expect) {
+        const settings = await getRunnerSettings();
+        const prof = await ensureProfile(user);
+        return res.json({ success: true, powerups: profileView(prof, settings, null).powerups, totalPoints: prof?.points || 0, duplicate: true });
+      }
+    }
+    return fail(res, 409, 'REVIVE_NOT_ALLOWED', 'No revives left for this run.');
+  }
 
   let p;
   if (method === 'item') {
@@ -247,12 +263,17 @@ router.post('/revive', handle(async (req, res) => {
     }
   } else if (method === 'points') {
     const price = findShopItem('revive')?.item?.price || 0;
-    await ensureProfile(user);
-    p = price > 0 ? await RunnerProfile.findOneAndUpdate(
-      { user, points: { $gte: price } },
-      { $inc: { points: -price } },
-      { new: true, lean: true },
-    ) : null;
+    try {
+      await ensureProfile(user);
+      p = price > 0 ? await RunnerProfile.findOneAndUpdate(
+        { user, points: { $gte: price } },
+        { $inc: { points: -price } },
+        { new: true, lean: true },
+      ) : null;
+    } catch (err) {
+      await RunnerSession.updateOne({ _id: sessionId }, { $inc: { revivesUsed: -1 } }).catch(() => undefined); // give the slot back
+      throw err;
+    }
     if (!p) {
       await RunnerSession.updateOne({ _id: sessionId }, { $inc: { revivesUsed: -1 } }); // give the slot back
       return fail(res, 400, 'INSUFFICIENT_POINTS', 'Not enough Play Points.');

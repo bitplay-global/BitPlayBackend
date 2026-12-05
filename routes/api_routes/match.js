@@ -137,6 +137,12 @@ router.post('/start', handle(async (req, res) => {
   res.json({ success: true, session_id: String(session._id), seed, level: levelDef(level), startedAt: session.startedAt.toISOString() });
 }));
 
+/**
+ * `expect` (optional, from the app): how many paid top-ups the session should
+ * have after this purchase. With it a retried request (response lost, e.g. a
+ * timeout after the server charged) is answered as already done instead of
+ * charging a second slot. Without it: first free slot, as before.
+ */
 // 4. +5 moves: method "ad" (optional video, once per level) or "points" (paid, up to MAX_BOUGHT_MOVES).
 router.post('/continue', handle(async (req, res) => {
   const method = req.body?.method == null ? 'ad' : req.body.method;
@@ -154,12 +160,23 @@ router.post('/continue', handle(async (req, res) => {
     return res.json({ success: true, method, moves: EXTRA_MOVES });
   }
   const { movesPrice } = await getMatchSettings();
+  const expect = Number.isInteger(req.body?.expect) ? req.body.expect : null;
+  const slot = expect == null ? { $lt: MAX_BOUGHT_MOVES } : (expect >= 1 && expect <= MAX_BOUGHT_MOVES ? expect - 1 : -1);
   const reserved = await MatchSession.findOneAndUpdate(
-    { _id: sessionId, user, ended: false, boughtMoves: { $lt: MAX_BOUGHT_MOVES } },
+    { _id: sessionId, user, ended: false, boughtMoves: slot },
     { $inc: { boughtMoves: 1 } },
     { new: true, lean: true },
   );
-  if (!reserved) return fail(res, 409, 'NO_MOVES_LEFT', `You can buy extra moves up to ${MAX_BOUGHT_MOVES} times per level.`);
+  if (!reserved) {
+    if (expect != null) {
+      const cur = await MatchSession.findById(sessionId, { boughtMoves: 1 }).lean();
+      if ((cur?.boughtMoves || 0) >= expect) {
+        const w = await ensurePointsProfile(user);
+        return res.json({ success: true, method, balance: w?.points || 0, price: movesPrice, boughtMoves: cur.boughtMoves, duplicate: true, moves: EXTRA_MOVES });
+      }
+    }
+    return fail(res, 409, 'NO_MOVES_LEFT', `You can buy extra moves up to ${MAX_BOUGHT_MOVES} times per level.`);
+  }
   let balance;
   try {
     balance = await spendPoints(user, movesPrice);
@@ -181,13 +198,27 @@ router.post('/booster', handle(async (req, res) => {
   const open = await openSession(req, res);
   if (!open) return;
   const { user, sessionId } = open;
-  const mp = await MatchProfile.findOneAndUpdate(
-    { user, [`boosters.${booster.id}`]: { $gte: 1 } },
-    { $inc: { [`boosters.${booster.id}`]: -1 } },
-    { new: true, lean: true },
+  // Count it on the still-open level first (so a booster racing /end is never
+  // spent without being counted), then take it from the profile; undo if none.
+  const counted = await MatchSession.findOneAndUpdate(
+    { _id: sessionId, user, ended: false }, { $inc: { boostersUsed: 1 } }, { new: true, lean: true },
   );
-  if (!mp) return fail(res, 400, 'NO_BOOSTER', `You have no ${booster.name} left.`);
-  await MatchSession.updateOne({ _id: sessionId }, { $inc: { boostersUsed: 1 } });
+  if (!counted) return fail(res, 409, 'SESSION_ENDED', 'This level has already ended.');
+  let mp;
+  try {
+    mp = await MatchProfile.findOneAndUpdate(
+      { user, [`boosters.${booster.id}`]: { $gte: 1 } },
+      { $inc: { [`boosters.${booster.id}`]: -1 } },
+      { new: true, lean: true },
+    );
+  } catch (err) {
+    await MatchSession.updateOne({ _id: sessionId }, { $inc: { boostersUsed: -1 } }).catch(() => undefined);
+    throw err;
+  }
+  if (!mp) {
+    await MatchSession.updateOne({ _id: sessionId }, { $inc: { boostersUsed: -1 } });
+    return fail(res, 400, 'NO_BOOSTER', `You have no ${booster.name} left.`);
+  }
   res.json({ success: true, boosters: boosterView(mp) });
 }));
 

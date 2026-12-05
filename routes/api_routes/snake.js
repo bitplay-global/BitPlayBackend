@@ -137,6 +137,12 @@ router.post('/start', handle(async (req, res) => {
   res.json({ success: true, session_id: String(session._id), seed, startedAt: session.startedAt.toISOString() });
 }));
 
+/**
+ * `expect` (optional, from the app): how many paid top-ups the session should
+ * have after this purchase. With it a retried request (response lost, e.g. a
+ * timeout after the server charged) is answered as already done instead of
+ * charging a second slot. Without it: first free slot, as before.
+ */
 // 4. Continue after a crash: method "ad" (optional video, once per game),
 //    "free" (free-continue upgrade, once per game) or "points" (paid with
 //    Play Points, up to MAX_BOUGHT_CONTINUES_PER_SESSION).
@@ -164,12 +170,23 @@ router.post('/continue', handle(async (req, res) => {
   if (method === 'points') {
     const { continuePrice } = await getSnakeSettings();
     // Reserve the slot first, then charge; give the slot back if the points aren't there.
+    const expect = Number.isInteger(req.body?.expect) ? req.body.expect : null;
+    const slot = expect == null ? { $lt: MAX_BOUGHT_CONTINUES_PER_SESSION } : (expect >= 1 && expect <= MAX_BOUGHT_CONTINUES_PER_SESSION ? expect - 1 : -1);
     const reserved = await SnakeSession.findOneAndUpdate(
-      { _id: sessionId, user, ended: false, boughtContinues: { $lt: MAX_BOUGHT_CONTINUES_PER_SESSION } },
+      { _id: sessionId, user, ended: false, boughtContinues: slot },
       { $inc: { boughtContinues: 1 } },
       { new: true, lean: true },
     );
-    if (!reserved) return fail(res, 409, 'NO_CONTINUES_LEFT', `You can buy up to ${MAX_BOUGHT_CONTINUES_PER_SESSION} continues per game.`);
+    if (!reserved) {
+      if (expect != null) {
+        const cur = await SnakeSession.findById(sessionId, { boughtContinues: 1 }).lean();
+        if ((cur?.boughtContinues || 0) >= expect) {
+          const w = await ensurePointsProfile(user);
+          return res.json({ success: true, method, balance: w?.points || 0, price: continuePrice, boughtContinues: cur.boughtContinues, duplicate: true });
+        }
+      }
+      return fail(res, 409, 'NO_CONTINUES_LEFT', `You can buy up to ${MAX_BOUGHT_CONTINUES_PER_SESSION} continues per game.`);
+    }
     let balance;
     try {
       balance = await spendPoints(user, continuePrice);

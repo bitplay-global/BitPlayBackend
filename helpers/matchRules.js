@@ -31,7 +31,9 @@ export function levelDef(level) {
   const n = Math.max(1, Math.min(MAX_LEVEL, Math.floor(level)));
   const kinds = n <= 10 ? 5 : 6;
   const moves = 20 + (n % 5 === 0 ? 4 : 0) - Math.min(4, Math.floor(n / 20));
-  const target = 1000 + (n - 1) * 300 + (kinds === 6 ? 400 : 0);
+  // Tuned by simulation (median random-play score: ~5000 with 5 kinds / 20
+  // moves, ~2900 with 6 kinds): levels 1-10 2500 -> 4480, then 2000 -> ~3600.
+  const target = kinds === 5 ? 2500 + (n - 1) * 220 : 2000 + (n - 11) * 18;
   const collect = n >= 4 && n % 3 !== 0 ? { kind: n % kinds, count: Math.min(40, 12 + n) } : null;
   return { level: n, moves, target, kinds, collect };
 }

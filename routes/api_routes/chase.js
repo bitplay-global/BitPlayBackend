@@ -129,6 +129,12 @@ router.post('/start', handle(async (req, res) => {
   res.json({ success: true, session_id: String(session._id), seed, lives, startedAt: session.startedAt.toISOString() });
 }));
 
+/**
+ * `expect` (optional, from the app): how many paid top-ups the session should
+ * have after this purchase. With it a retried request (response lost, e.g. a
+ * timeout after the server charged) is answered as already done instead of
+ * charging a second slot. Without it: first free slot, as before.
+ */
 // 4. Extra life: method "ad" (optional video, free, once per game) or
 //    "points" (paid with Play Points, up to MAX_BOUGHT_LIVES_PER_SESSION).
 router.post('/continue', handle(async (req, res) => {
@@ -144,12 +150,23 @@ router.post('/continue', handle(async (req, res) => {
   if (method === 'points') {
     const { lifePrice } = await getChaseSettings();
     // Reserve the slot first (only MAX can win), then charge; give the slot back if the points aren't there.
+    const expect = Number.isInteger(req.body?.expect) ? req.body.expect : null;
+    const slot = expect == null ? { $lt: MAX_BOUGHT_LIVES_PER_SESSION } : (expect >= 1 && expect <= MAX_BOUGHT_LIVES_PER_SESSION ? expect - 1 : -1);
     const reserved = await ChaseSession.findOneAndUpdate(
-      { _id: sessionId, user, ended: false, boughtLives: { $lt: MAX_BOUGHT_LIVES_PER_SESSION } },
+      { _id: sessionId, user, ended: false, boughtLives: slot },
       { $inc: { boughtLives: 1 } },
       { new: true, lean: true },
     );
-    if (!reserved) return fail(res, 409, 'NO_LIVES_LEFT', `You can buy up to ${MAX_BOUGHT_LIVES_PER_SESSION} extra lives per game.`);
+    if (!reserved) {
+      if (expect != null) {
+        const cur = await ChaseSession.findById(sessionId, { boughtLives: 1 }).lean();
+        if ((cur?.boughtLives || 0) >= expect) {
+          const w = await ensurePointsProfile(user);
+          return res.json({ success: true, method, balance: w?.points || 0, price: lifePrice, boughtLives: cur.boughtLives, duplicate: true });
+        }
+      }
+      return fail(res, 409, 'NO_LIVES_LEFT', `You can buy up to ${MAX_BOUGHT_LIVES_PER_SESSION} extra lives per game.`);
+    }
     let balance;
     try {
       balance = await spendPoints(user, lifePrice);
