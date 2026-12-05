@@ -22,13 +22,13 @@ import RunnerProfile from '../../models/RunnerProfile.js';
 import UserMiningDetail from '../../models/UserMiningDetails.js';
 import { cached } from '../../helpers/ttlCache.js';
 import { requestDayString } from '../../helpers/clientTime.js';
-import { creditGamePoints, ensurePointsProfile } from '../../helpers/playPoints.js';
+import { creditGamePoints, ensurePointsProfile, spendPoints } from '../../helpers/playPoints.js';
 import { displayName, recordGamePoints } from '../../helpers/gameEngagement.js';
 import { utcDay, isoWeek } from '../../helpers/runnerRules.js';
 import { buildSnakeConfig, getSnakeSettings } from '../../helpers/snakeSettings.js';
 import {
   SNAKE_GAME_NAME, MODES, MAZE_IDS, FREE_MAZES, FREE_ITEMS, DEFAULT_EQUIPPED, SESSION_TTL_MS,
-  MAX_CONTINUES_PER_SESSION, findSnakeItem, nextMaze, bestKey, checkSnakeGame, snakePoints,
+  MAX_CONTINUES_PER_SESSION, MAX_BOUGHT_CONTINUES_PER_SESSION, FREE_CONTINUE_UPGRADE, findSnakeItem, nextMaze, bestKey, checkSnakeGame, snakePoints,
 } from '../../helpers/snakeRules.js';
 
 const router = express.Router();
@@ -76,6 +76,7 @@ function profileView(sp, points) {
     equipped: { skin: sp?.equipped?.skin || DEFAULT_EQUIPPED.skin, theme: sp?.equipped?.theme || DEFAULT_EQUIPPED.theme },
     unlockedMazes: mazeList(sp),
     gamesPlayed: sp?.gamesPlayed || 0,
+    freeContinue: (sp?.owned || []).includes(FREE_CONTINUE_UPGRADE),
   };
 }
 
@@ -136,22 +137,59 @@ router.post('/start', handle(async (req, res) => {
   res.json({ success: true, session_id: String(session._id), seed, startedAt: session.startedAt.toISOString() });
 }));
 
-// 4. Optional "watch ad -> continue", at most once per game.
+// 4. Continue after a crash: method "ad" (optional video, once per game),
+//    "free" (free-continue upgrade, once per game) or "points" (paid with
+//    Play Points, up to MAX_BOUGHT_CONTINUES_PER_SESSION).
 router.post('/continue', handle(async (req, res) => {
   const user = userIdFrom(req);
   const sessionId = sessionIdFrom(req);
   if (!user || !sessionId) return fail(res, 400, 'BAD_REQUEST', 'user_id and session_id are required.');
+  const method = req.body?.method == null ? 'ad' : req.body.method;
+  if (!['ad', 'free', 'points'].includes(method)) return fail(res, 400, 'BAD_METHOD', 'method must be "ad", "free" or "points".');
   const session = await SnakeSession.findOne({ _id: sessionId, user }).lean();
   if (!session) return fail(res, 404, 'SESSION_NOT_FOUND', 'Game not found.');
   if (session.ended) return fail(res, 409, 'SESSION_ENDED', 'This game has already ended.');
   if (expired(session)) return fail(res, 410, 'SESSION_EXPIRED', 'This game has expired.');
+  if (method === 'free') {
+    const sp = await ensureSnakeProfile(user);
+    if (!(sp.owned || []).includes(FREE_CONTINUE_UPGRADE)) return fail(res, 403, 'NOT_OWNED', 'You do not own the free-continue upgrade.');
+    const okFree = await SnakeSession.findOneAndUpdate(
+      { _id: sessionId, user, ended: false, freeContinues: { $lt: 1 } },
+      { $inc: { freeContinues: 1 } },
+      { new: true, lean: true },
+    );
+    if (!okFree) return fail(res, 409, 'CONTINUE_USED', 'Free continue already used for this game.');
+    return res.json({ success: true, method });
+  }
+  if (method === 'points') {
+    const { continuePrice } = await getSnakeSettings();
+    // Reserve the slot first, then charge; give the slot back if the points aren't there.
+    const reserved = await SnakeSession.findOneAndUpdate(
+      { _id: sessionId, user, ended: false, boughtContinues: { $lt: MAX_BOUGHT_CONTINUES_PER_SESSION } },
+      { $inc: { boughtContinues: 1 } },
+      { new: true, lean: true },
+    );
+    if (!reserved) return fail(res, 409, 'NO_CONTINUES_LEFT', `You can buy up to ${MAX_BOUGHT_CONTINUES_PER_SESSION} continues per game.`);
+    let balance;
+    try {
+      balance = await spendPoints(user, continuePrice);
+    } catch (err) {
+      await SnakeSession.updateOne({ _id: sessionId }, { $inc: { boughtContinues: -1 } }).catch(() => undefined);
+      throw err;
+    }
+    if (balance == null) {
+      await SnakeSession.updateOne({ _id: sessionId }, { $inc: { boughtContinues: -1 } });
+      return fail(res, 400, 'INSUFFICIENT_POINTS', 'Not enough Play Points');
+    }
+    return res.json({ success: true, method, balance, price: continuePrice, boughtContinues: reserved.boughtContinues });
+  }
   const ok = await SnakeSession.findOneAndUpdate(
     { _id: sessionId, user, ended: false, continues: { $lt: MAX_CONTINUES_PER_SESSION } },
     { $inc: { continues: 1 } },
     { new: true, lean: true },
   );
   if (!ok) return fail(res, 409, 'CONTINUE_USED', 'Continue already used for this game.');
-  res.json({ success: true });
+  res.json({ success: true, method });
 }));
 
 /** First /end result of a session (waits briefly while a concurrent /end finishes). */
@@ -253,7 +291,7 @@ router.post('/end', handle(async (req, res) => {
   }
 }));
 
-// 6. Shop: spend Play Points on a skin, theme or maze unlock.
+// 6. Shop: spend Play Points on a skin, theme, maze unlock or upgrade.
 router.post('/shop/buy', handle(async (req, res) => {
   const user = userIdFrom(req);
   if (!user) return fail(res, 400, 'BAD_USER_ID', 'Invalid user id.');
@@ -288,7 +326,10 @@ router.post('/shop/buy', handle(async (req, res) => {
     await SnakeProfile.updateOne({ user }, { $pull: { [field]: value } });
     return fail(res, 400, 'INSUFFICIENT_POINTS', 'Not enough Play Points');
   }
-  res.json({ success: true, balance: wallet.points, owned: ownedList(reserved), unlockedMazes: mazeList(reserved) });
+  res.json({
+    success: true, balance: wallet.points, owned: ownedList(reserved), unlockedMazes: mazeList(reserved),
+    freeContinue: (reserved.owned || []).includes(FREE_CONTINUE_UPGRADE),
+  });
 }));
 
 // 7. Equip an owned skin and/or theme.

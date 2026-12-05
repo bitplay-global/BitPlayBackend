@@ -10,8 +10,23 @@
 
 export const CHASE_GAME_NAME = 'Bit Chase';
 export const SESSION_TTL_MS = 2 * 60 * 60 * 1000;
+/** "Watch ad -> extra life": at most once per game. */
 export const MAX_CONTINUES_PER_SESSION = 1;
+/** Extra lives bought with Play Points during one game. */
+export const MAX_BOUGHT_LIVES_PER_SESSION = 2;
 export const BASE_LIVES = 3;
+
+// Permanent life upgrades: each adds one starting life to every game. Bought
+// in order (`requires`); stored in ChaseProfile.owned like cosmetics.
+export const UPGRADES = [
+  { id: 'chase_life_1', name: '+1 starting life', price: 3000, lives: 1, requires: null },
+  { id: 'chase_life_2', name: '+1 starting life', price: 8000, lives: 1, requires: 'chase_life_1' },
+];
+
+/** Starting lives for a player who owns `owned` (base + life upgrades). */
+export function startLivesFor(owned = []) {
+  return BASE_LIVES + UPGRADES.filter(u => owned.includes(u.id)).reduce((n, u) => n + u.lives, 0);
+}
 
 // Each maze unlocks by reaching level >= unlockLevel in the previous maze, or
 // by buying it. `grid` is always open.
@@ -52,7 +67,7 @@ export const BOTS = 4;
 // A level can't be cleared in under 20 s.
 export const MS_PER_LEVEL = 20000;
 
-export const DEFAULT_SETTINGS = { enabled: true, pointsPerScore: 100, bestBonus: 20, maxPointsPerGame: 150 };
+export const DEFAULT_SETTINGS = { enabled: true, pointsPerScore: 100, bestBonus: 20, maxPointsPerGame: 150, lifePrice: 100 };
 
 const nonNegInt = (v, d, min, max) => (Number.isInteger(v) && v >= min && v <= max ? v : d);
 
@@ -63,12 +78,15 @@ export function normalizeChaseSettings(v = {}) {
     pointsPerScore: nonNegInt(v.pointsPerScore, DEFAULT_SETTINGS.pointsPerScore, 1, 100000),
     bestBonus: nonNegInt(v.bestBonus, DEFAULT_SETTINGS.bestBonus, 0, 1000),
     maxPointsPerGame: nonNegInt(v.maxPointsPerGame, DEFAULT_SETTINGS.maxPointsPerGame, 0, 1000),
+    lifePrice: nonNegInt(v.lifePrice, DEFAULT_SETTINGS.lifePrice, 1, 100000),
   };
 }
 
-/** Shop item by id: a skin, a theme, or `maze_<id>` (not the free grid). */
+/** Shop item by id: a skin, a theme, a life upgrade, or `maze_<id>` (not the free grid). */
 export function findChaseItem(id) {
   if (typeof id !== 'string') return null;
+  const upgrade = UPGRADES.find(i => i.id === id);
+  if (upgrade) return { kind: 'upgrade', item: upgrade };
   const skin = SKINS.find(i => i.id === id);
   if (skin) return { kind: 'skin', item: skin };
   const theme = THEMES.find(i => i.id === id);
@@ -96,10 +114,12 @@ export function maxScore({ bits, powers, bots, levelsCleared }) {
 /**
  * Is a reported game plausible for a session that has been running
  * `elapsedMs` on the server clock? `extraLifeGranted` is whether the server
- * recorded a /continue for the session.
+ * recorded an ad /continue for the session; `lives` is what the session
+ * started with (base + upgrades) and `boughtLives` how many extra lives were
+ * paid for with Play Points during it.
  * @returns {{ ok:true, game:object } | { ok:false, reason:string, game:object }}
  */
-export function checkChaseGame(body, elapsedMs, extraLifeGranted = false) {
+export function checkChaseGame(body, elapsedMs, extraLifeGranted = false, { lives = BASE_LIVES, boughtLives = 0 } = {}) {
   const { score, bits, powers, bots, levelsCleared, level, durationMs, livesUsed } = body || {};
   const extraLife = body?.extraLife ?? false;
   const game = { score, bits, powers, bots, levelsCleared, level, durationMs, livesUsed, extraLife };
@@ -114,7 +134,7 @@ export function checkChaseGame(body, elapsedMs, extraLifeGranted = false) {
   if (bits > (levelsCleared + 1) * MAX_BITS_PER_LEVEL) return no('too many bits');
   if (powers > POWERS_PER_LEVEL * (levelsCleared + 1)) return no('too many power cores');
   if (bots > BOTS * powers) return no('too many bots caught');
-  if (livesUsed > BASE_LIVES + (extraLife ? 1 : 0)) return no('too many lives used');
+  if (livesUsed > lives + boughtLives + (extraLife ? 1 : 0)) return no('too many lives used');
   if (score > maxScore({ bits, powers, bots, levelsCleared })) return no('score too high');
   return { ok: true, game };
 }

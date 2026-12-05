@@ -9,6 +9,8 @@ const ChaseSessionSchema = new mongoose.Schema({
   seed: { type: Number, required: true },
   startedAt: { type: Date, default: Date.now },
   continues: { type: Number, default: 0 }, // "watch ad -> extra life", max 1
+  lives: { type: Number, default: 3 }, // starting lives (base + upgrades owned at /start)
+  boughtLives: { type: Number, default: 0 }, // extra lives paid with Play Points
   ended: { type: Boolean, default: false },
   endedAt: { type: Date, default: null },
   game: { type: mongoose.Schema.Types.Mixed, default: null }, // what the app reported

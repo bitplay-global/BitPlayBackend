@@ -106,6 +106,21 @@ r = await post('/revive', { userId: U, sessionId: S1, method: 'ad' });
 check('third revive refused', r.status === 409);
 const s1doc = await Session.findById(S1).lean();
 check('failed item revive gave the slot back', s1doc.revivesUsed === 2 && s1doc.adRevivesUsed === 1, JSON.stringify(s1doc));
+{
+  const PU = uid();
+  r = await post('/start', { userId: PU, platform: 'android', use: [] });
+  const PS = r.body.sessionId;
+  r = await post('/revive', { userId: PU, sessionId: PS, method: 'points' });
+  check('points revive without points 400, slot given back', r.status === 400 && r.body.code === 'INSUFFICIENT_POINTS'
+    && (await Session.findById(PS).lean()).revivesUsed === 0, JSON.stringify(r.body));
+  await Profile.updateOne({ user: PU }, { $set: { points: 1000 } });
+  r = await post('/revive', { userId: PU, sessionId: PS, method: 'points' });
+  check('points revive charges the Revive price (400)', r.body.success && r.body.totalPoints === 600, JSON.stringify(r.body));
+  r = await post('/revive', { userId: PU, sessionId: PS, method: 'points' });
+  check('second points revive ok', r.body.success && r.body.totalPoints === 200);
+  r = await post('/revive', { userId: PU, sessionId: PS, method: 'points' });
+  check('third revive refused, no charge', r.status === 409 && (await Profile.findOne({ user: PU }).lean()).points === 200);
+}
 
 console.log('\n--- end ---');
 await mongoose.connection.collection('users').insertOne({ _id: new mongoose.Types.ObjectId(U), name: 'Sachin Mishra', email: 'sachin@example.com' });

@@ -22,13 +22,14 @@ import RunnerProfile from '../../models/RunnerProfile.js';
 import UserMiningDetail from '../../models/UserMiningDetails.js';
 import { cached } from '../../helpers/ttlCache.js';
 import { requestDayString } from '../../helpers/clientTime.js';
-import { creditGamePoints, ensurePointsProfile } from '../../helpers/playPoints.js';
+import { creditGamePoints, ensurePointsProfile, spendPoints } from '../../helpers/playPoints.js';
 import { displayName, recordGamePoints } from '../../helpers/gameEngagement.js';
 import { utcDay, isoWeek } from '../../helpers/runnerRules.js';
 import { buildChaseConfig, getChaseSettings } from '../../helpers/chaseSettings.js';
 import {
   CHASE_GAME_NAME, MAZE_IDS, FREE_MAZES, DEFAULT_MAZE, FREE_ITEMS, DEFAULT_EQUIPPED, SESSION_TTL_MS,
-  MAX_CONTINUES_PER_SESSION, findChaseItem, nextMaze, checkChaseGame, chasePoints,
+  MAX_CONTINUES_PER_SESSION, MAX_BOUGHT_LIVES_PER_SESSION, BASE_LIVES, findChaseItem, nextMaze, checkChaseGame, chasePoints,
+  startLivesFor,
 } from '../../helpers/chaseRules.js';
 
 const router = express.Router();
@@ -73,6 +74,7 @@ function profileView(cp, points) {
     equipped: { skin: cp?.equipped?.skin || DEFAULT_EQUIPPED.skin, theme: cp?.equipped?.theme || DEFAULT_EQUIPPED.theme },
     unlockedMazes: mazeList(cp),
     gamesPlayed: cp?.gamesPlayed || 0,
+    lives: startLivesFor(cp?.owned || []), // starting lives with the upgrades owned
   };
 }
 
@@ -119,31 +121,55 @@ router.post('/start', handle(async (req, res) => {
   if (!settings.enabled) return fail(res, 403, 'CHASE_DISABLED', 'Bit Chase is currently unavailable.');
   const maze = req.body?.maze == null ? DEFAULT_MAZE : req.body.maze;
   if (!MAZE_IDS.includes(maze)) return fail(res, 400, 'BAD_MAZE', 'Unknown maze.');
-  if (!FREE_MAZES.includes(maze)) {
-    const cp = await ensureChaseProfile(user);
-    if (!(cp.unlockedMazes || []).includes(maze)) return fail(res, 403, 'MAZE_LOCKED', 'This maze is locked.');
-  }
+  const cp = await ensureChaseProfile(user);
+  if (!FREE_MAZES.includes(maze) && !(cp.unlockedMazes || []).includes(maze)) return fail(res, 403, 'MAZE_LOCKED', 'This maze is locked.');
+  const lives = startLivesFor(cp.owned || []);
   const seed = crypto.randomInt(0, 2 ** 31); // non-negative, fits a signed 32-bit int
-  const session = await ChaseSession.create({ user, maze, seed, startedAt: new Date() });
-  res.json({ success: true, session_id: String(session._id), seed, startedAt: session.startedAt.toISOString() });
+  const session = await ChaseSession.create({ user, maze, seed, lives, startedAt: new Date() });
+  res.json({ success: true, session_id: String(session._id), seed, lives, startedAt: session.startedAt.toISOString() });
 }));
 
-// 4. Optional "watch ad -> extra life", at most once per game.
+// 4. Extra life: method "ad" (optional video, free, once per game) or
+//    "points" (paid with Play Points, up to MAX_BOUGHT_LIVES_PER_SESSION).
 router.post('/continue', handle(async (req, res) => {
   const user = userIdFrom(req);
   const sessionId = sessionIdFrom(req);
   if (!user || !sessionId) return fail(res, 400, 'BAD_REQUEST', 'user_id and session_id are required.');
+  const method = req.body?.method == null ? 'ad' : req.body.method;
+  if (method !== 'ad' && method !== 'points') return fail(res, 400, 'BAD_METHOD', 'method must be "ad" or "points".');
   const session = await ChaseSession.findOne({ _id: sessionId, user }).lean();
   if (!session) return fail(res, 404, 'SESSION_NOT_FOUND', 'Game not found.');
   if (session.ended) return fail(res, 409, 'SESSION_ENDED', 'This game has already ended.');
   if (expired(session)) return fail(res, 410, 'SESSION_EXPIRED', 'This game has expired.');
+  if (method === 'points') {
+    const { lifePrice } = await getChaseSettings();
+    // Reserve the slot first (only MAX can win), then charge; give the slot back if the points aren't there.
+    const reserved = await ChaseSession.findOneAndUpdate(
+      { _id: sessionId, user, ended: false, boughtLives: { $lt: MAX_BOUGHT_LIVES_PER_SESSION } },
+      { $inc: { boughtLives: 1 } },
+      { new: true, lean: true },
+    );
+    if (!reserved) return fail(res, 409, 'NO_LIVES_LEFT', `You can buy up to ${MAX_BOUGHT_LIVES_PER_SESSION} extra lives per game.`);
+    let balance;
+    try {
+      balance = await spendPoints(user, lifePrice);
+    } catch (err) {
+      await ChaseSession.updateOne({ _id: sessionId }, { $inc: { boughtLives: -1 } }).catch(() => undefined);
+      throw err;
+    }
+    if (balance == null) {
+      await ChaseSession.updateOne({ _id: sessionId }, { $inc: { boughtLives: -1 } });
+      return fail(res, 400, 'INSUFFICIENT_POINTS', 'Not enough Play Points');
+    }
+    return res.json({ success: true, method, balance, price: lifePrice, boughtLives: reserved.boughtLives });
+  }
   const ok = await ChaseSession.findOneAndUpdate(
     { _id: sessionId, user, ended: false, continues: { $lt: MAX_CONTINUES_PER_SESSION } },
     { $inc: { continues: 1 } },
     { new: true, lean: true },
   );
   if (!ok) return fail(res, 409, 'CONTINUE_USED', 'Extra life already used for this game.');
-  res.json({ success: true });
+  res.json({ success: true, method });
 }));
 
 /** First /end result of a session (waits briefly while a concurrent /end finishes). */
@@ -170,7 +196,10 @@ router.post('/end', handle(async (req, res) => {
   const now = new Date();
   if (expired(session, now.getTime())) return fail(res, 410, 'SESSION_EXPIRED', 'This game has expired.');
 
-  const check = checkChaseGame(req.body || {}, now.getTime() - new Date(session.startedAt).getTime(), (session.continues || 0) > 0);
+  const check = checkChaseGame(
+    req.body || {}, now.getTime() - new Date(session.startedAt).getTime(), (session.continues || 0) > 0,
+    { lives: session.lives || BASE_LIVES, boughtLives: session.boughtLives || 0 },
+  );
   const claimed = await ChaseSession.findOneAndUpdate(
     { _id: sessionId, user, ended: false },
     { $set: { ended: true, endedAt: now, game: check.game, flagged: !check.ok, flagReason: check.ok ? null : check.reason } },
@@ -249,7 +278,7 @@ router.post('/end', handle(async (req, res) => {
   }
 }));
 
-// 6. Shop: spend Play Points on a skin, theme or maze unlock.
+// 6. Shop: spend Play Points on a skin, theme, maze unlock or life upgrade.
 router.post('/shop/buy', handle(async (req, res) => {
   const user = userIdFrom(req);
   if (!user) return fail(res, 400, 'BAD_USER_ID', 'Invalid user id.');
@@ -259,7 +288,10 @@ router.post('/shop/buy', handle(async (req, res) => {
   const field = kind === 'maze' ? 'unlockedMazes' : 'owned';
   const value = item.id;
   if (item.price <= 0) return fail(res, 409, 'ALREADY_OWNED', 'You already own this item.');
-  await Promise.all([ensureChaseProfile(user), ensurePointsProfile(user)]);
+  const [current] = await Promise.all([ensureChaseProfile(user), ensurePointsProfile(user)]);
+  if (kind === 'upgrade' && item.requires && !(current?.owned || []).includes(item.requires)) {
+    return fail(res, 409, 'NEEDS_PREVIOUS', 'Buy the previous upgrade first.');
+  }
 
   // Reserve the item first (only one concurrent buy can add it), then take
   // the points with a balance guard; give the item back if the points aren't there.
@@ -284,7 +316,10 @@ router.post('/shop/buy', handle(async (req, res) => {
     await ChaseProfile.updateOne({ user }, { $pull: { [field]: value } });
     return fail(res, 400, 'INSUFFICIENT_POINTS', 'Not enough Play Points');
   }
-  res.json({ success: true, balance: wallet.points, owned: ownedList(reserved), unlockedMazes: mazeList(reserved) });
+  res.json({
+    success: true, balance: wallet.points, owned: ownedList(reserved), unlockedMazes: mazeList(reserved),
+    lives: startLivesFor(reserved.owned || []),
+  });
 }));
 
 // 7. Equip an owned skin and/or theme.

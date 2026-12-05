@@ -63,7 +63,8 @@ console.log('\n--- config and profile ---');
 let r = await get('/config');
 const c = r.body.config;
 check('config defaults', r.body.success && c.enabled === true && c.pointsPerFood === 2 && c.bestBonus === 20 && c.maxPointsPerGame === 150
-  && c.modes.join() === 'classic,maze,wrap', JSON.stringify(r.body));
+  && c.modes.join() === 'classic,maze,wrap' && c.continuePrice === 100 && c.maxBoughtContinues === 2
+  && c.upgrades.map(u => u.id).join() === 'snake_free_continue', JSON.stringify(r.body));
 check('config catalog', JSON.stringify(c.mazes) === JSON.stringify([
   { id: 'box', name: 'Box', unlockScore: 0, price: 0 }, { id: 'tunnels', name: 'Tunnels', unlockScore: 30, price: 800 },
   { id: 'cross', name: 'Cross', unlockScore: 40, price: 1500 }, { id: 'spiral', name: 'Spiral', unlockScore: 50, price: 2500 },
@@ -214,6 +215,43 @@ r = await post('/continue', { user_id: K, session_id: sk3.body.session_id });
 check('continue after end 409', r.status === 409 && r.body.code === 'SESSION_ENDED');
 r = await post('/continue', { user_id: K, session_id: uid() });
 check('continue unknown session 404', r.status === 404);
+
+console.log('\n--- continues paid with Play Points, free-continue upgrade ---');
+const KP = uid();
+const sp1 = await start(KP);
+r = await post('/continue', { user_id: KP, session_id: sp1.body.session_id, method: 'points' });
+check('paid continue without points 400, no slot taken', r.status === 400 && r.body.code === 'INSUFFICIENT_POINTS'
+  && (await Session.findById(sp1.body.session_id).lean()).boughtContinues === 0, JSON.stringify(r.body));
+await setPts(KP, 250);
+r = await post('/continue', { user_id: KP, session_id: sp1.body.session_id, method: 'points' });
+check('paid continue charges 100', r.body.success && r.body.balance === 150 && r.body.price === 100 && (await pts(KP)) === 150, JSON.stringify(r.body));
+r = await post('/continue', { user_id: KP, session_id: sp1.body.session_id, method: 'points' });
+check('second paid continue ok', r.body.success && r.body.balance === 50);
+await setPts(KP, 1000);
+r = await post('/continue', { user_id: KP, session_id: sp1.body.session_id, method: 'points' });
+check('third paid continue refused, no charge', r.status === 409 && r.body.code === 'NO_CONTINUES_LEFT' && (await pts(KP)) === 1000);
+r = await post('/continue', { user_id: KP, session_id: sp1.body.session_id, method: 'ad' });
+check('ad continue still available', r.body.success === true);
+r = await post('/continue', { user_id: KP, session_id: sp1.body.session_id, method: 'free' });
+check('free continue needs the upgrade', r.status === 403 && r.body.code === 'NOT_OWNED');
+r = await post('/shop/buy', { user_id: KP, item: 'snake_free_continue' });
+check('upgrade needs 5000 points', r.status === 400 && r.body.code === 'INSUFFICIENT_POINTS');
+await setPts(KP, 6000);
+r = await post('/shop/buy', { user_id: KP, item: 'snake_free_continue' });
+check('buy free-continue upgrade', r.body.success && r.body.balance === 1000 && r.body.freeContinue === true, JSON.stringify(r.body));
+r = await get(`/profile/${KP}`);
+check('profile shows freeContinue', r.body.profile.freeContinue === true);
+r = await post('/continue', { user_id: KP, session_id: sp1.body.session_id, method: 'free' });
+check('free continue ok, no charge', r.body.success && (await pts(KP)) === 1000);
+r = await post('/continue', { user_id: KP, session_id: sp1.body.session_id, method: 'free' });
+check('free continue once per game', r.status === 409 && r.body.code === 'CONTINUE_USED');
+const sp2 = await start(KP);
+r = await post('/continue', { user_id: KP, session_id: sp2.body.session_id, method: 'free' });
+check('free continue again next game', r.body.success === true);
+r = await post('/continue', { user_id: KP, session_id: sp2.body.session_id, method: 'nope' });
+check('bad method 400', r.status === 400 && r.body.code === 'BAD_METHOD');
+r = await post('/equip', { user_id: KP, skin: 'snake_free_continue' });
+check('upgrade cannot be equipped', r.status === 400);
 
 console.log('\n--- shop and equip ---');
 const S = uid();

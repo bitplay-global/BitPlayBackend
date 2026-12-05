@@ -220,12 +220,13 @@ router.post('/double', handle(async (req, res) => {
   res.json({ success: true, added, totalPoints: p?.points || 0 });
 }));
 
-// 6. Revive: by item (consumes one revive) or by ad (once per run). Max 2 per run.
+// 6. Revive: by item (consumes one revive), by ad (once per run) or paid
+//    with Play Points on the spot (the Revive item's shop price). Max 2 per run.
 router.post('/revive', handle(async (req, res) => {
   const user = userIdFrom(req);
   const sessionId = sessionIdFrom(req);
   const method = req.body?.method;
-  if (!user || !sessionId || !['item', 'ad'].includes(method)) return fail(res, 400, 'BAD_REQUEST', 'userId, sessionId and method are required.');
+  if (!user || !sessionId || !['item', 'ad', 'points'].includes(method)) return fail(res, 400, 'BAD_REQUEST', 'userId, sessionId and method are required.');
 
   const filter = { _id: sessionId, user, ended: false, revivesUsed: { $lt: MAX_REVIVES_PER_SESSION } };
   const inc = { revivesUsed: 1 };
@@ -244,11 +245,23 @@ router.post('/revive', handle(async (req, res) => {
       await RunnerSession.updateOne({ _id: sessionId }, { $inc: { revivesUsed: -1 } }); // give the slot back
       return fail(res, 400, 'NO_REVIVE_ITEM', 'You have no revive items.');
     }
+  } else if (method === 'points') {
+    const price = findShopItem('revive')?.item?.price || 0;
+    await ensureProfile(user);
+    p = price > 0 ? await RunnerProfile.findOneAndUpdate(
+      { user, points: { $gte: price } },
+      { $inc: { points: -price } },
+      { new: true, lean: true },
+    ) : null;
+    if (!p) {
+      await RunnerSession.updateOne({ _id: sessionId }, { $inc: { revivesUsed: -1 } }); // give the slot back
+      return fail(res, 400, 'INSUFFICIENT_POINTS', 'Not enough Play Points.');
+    }
   } else {
     p = await ensureProfile(user);
   }
   const settings = await getRunnerSettings();
-  res.json({ success: true, powerups: profileView(p, settings, null).powerups });
+  res.json({ success: true, powerups: profileView(p, settings, null).powerups, totalPoints: p?.points || 0 });
 }));
 
 /** Rank of `score` among the best scores per player for a period filter. */
@@ -346,7 +359,7 @@ router.post('/shop/buy', handle(async (req, res) => {
     const cur = await RunnerProfile.findOne({ user }).lean();
     if (kind !== 'powerup' && (cur?.owned || []).includes(item.id)) return fail(res, 409, 'ALREADY_OWNED', 'You already own this item.');
     if (kind === 'powerup' && (cur?.powerups?.[item.id] || 0) >= item.max) return fail(res, 409, 'MAX_STACK', `You can hold at most ${item.max}.`);
-    return fail(res, 400, 'INSUFFICIENT_POINTS', 'Not enough Runner Points.');
+    return fail(res, 400, 'INSUFFICIENT_POINTS', 'Not enough Play Points.');
   }
   const settings = await getRunnerSettings();
   res.json({ success: true, profile: profileView(p, settings, localDay(req)) });

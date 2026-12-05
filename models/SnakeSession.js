@@ -9,7 +9,9 @@ const SnakeSessionSchema = new mongoose.Schema({
   maze: { type: String, default: '' }, // '' unless mode is maze
   seed: { type: Number, required: true },
   startedAt: { type: Date, default: Date.now },
-  continues: { type: Number, default: 0 },
+  continues: { type: Number, default: 0 }, // "watch ad -> continue", max 1
+  freeContinues: { type: Number, default: 0 }, // from the free-continue upgrade, max 1
+  boughtContinues: { type: Number, default: 0 }, // paid with Play Points
   ended: { type: Boolean, default: false },
   endedAt: { type: Date, default: null },
   game: { type: mongoose.Schema.Types.Mixed, default: null }, // what the app reported

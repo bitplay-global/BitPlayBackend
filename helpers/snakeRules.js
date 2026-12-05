@@ -9,7 +9,16 @@
 export const SNAKE_GAME_NAME = 'Bit Snake';
 export const MODES = ['classic', 'maze', 'wrap'];
 export const SESSION_TTL_MS = 2 * 60 * 60 * 1000;
+/** "Watch ad -> continue": at most once per game. */
 export const MAX_CONTINUES_PER_SESSION = 1;
+/** Continues bought with Play Points during one game. */
+export const MAX_BOUGHT_CONTINUES_PER_SESSION = 2;
+
+// Permanent upgrades, stored in SnakeProfile.owned like cosmetics.
+export const UPGRADES = [
+  { id: 'snake_free_continue', name: 'Free continue every game', price: 5000 },
+];
+export const FREE_CONTINUE_UPGRADE = 'snake_free_continue';
 
 // Each maze unlocks by scoring >= its unlockScore in the previous maze, or by
 // buying it. `box` is always open.
@@ -38,7 +47,7 @@ export const THEMES = [
 export const FREE_ITEMS = [...SKINS, ...THEMES].filter(i => i.price === 0).map(i => i.id);
 export const DEFAULT_EQUIPPED = { skin: 'snake_skin_classic', theme: 'snake_theme_bitplay' };
 
-export const DEFAULT_SETTINGS = { enabled: true, pointsPerFood: 2, bestBonus: 20, maxPointsPerGame: 150 };
+export const DEFAULT_SETTINGS = { enabled: true, pointsPerFood: 2, bestBonus: 20, maxPointsPerGame: 150, continuePrice: 100 };
 
 const nonNegInt = (v, d, max) => (Number.isInteger(v) && v >= 0 && v <= max ? v : d);
 
@@ -49,12 +58,15 @@ export function normalizeSnakeSettings(v = {}) {
     pointsPerFood: nonNegInt(v.pointsPerFood, DEFAULT_SETTINGS.pointsPerFood, 100),
     bestBonus: nonNegInt(v.bestBonus, DEFAULT_SETTINGS.bestBonus, 1000),
     maxPointsPerGame: nonNegInt(v.maxPointsPerGame, DEFAULT_SETTINGS.maxPointsPerGame, 1000),
+    continuePrice: Number.isInteger(v.continuePrice) && v.continuePrice >= 1 && v.continuePrice <= 100000 ? v.continuePrice : DEFAULT_SETTINGS.continuePrice,
   };
 }
 
-/** Shop item by id: a skin, a theme, or `maze_<id>` (not the free box). */
+/** Shop item by id: a skin, a theme, an upgrade, or `maze_<id>` (not the free box). */
 export function findSnakeItem(id) {
   if (typeof id !== 'string') return null;
+  const upgrade = UPGRADES.find(i => i.id === id);
+  if (upgrade) return { kind: 'upgrade', item: upgrade };
   const skin = SKINS.find(i => i.id === id);
   if (skin) return { kind: 'skin', item: skin };
   const theme = THEMES.find(i => i.id === id);

@@ -5,7 +5,7 @@
  */
 import AppSettings from '../models/AppSettings.js';
 import { cached, clear } from './ttlCache.js';
-import { normalizeChaseSettings, MAZES, SKINS, THEMES } from './chaseRules.js';
+import { normalizeChaseSettings, MAZES, SKINS, THEMES, UPGRADES, BASE_LIVES, MAX_BOUGHT_LIVES_PER_SESSION } from './chaseRules.js';
 
 const KEY = 'chaseSettings';
 
@@ -34,6 +34,10 @@ export async function buildChaseConfig() {
     pointsPerScore: s.pointsPerScore,
     bestBonus: s.bestBonus,
     maxPointsPerGame: s.maxPointsPerGame,
+    baseLives: BASE_LIVES,
+    lifePrice: s.lifePrice,
+    maxBoughtLives: MAX_BOUGHT_LIVES_PER_SESSION,
+    upgrades: UPGRADES.map(({ id, name, price, lives, requires }) => ({ id, name, price, lives, requires })),
     mazes: MAZES.map(({ id, name, unlockLevel, price }) => ({ id, name, unlockLevel, price })),
     skins: SKINS.map(({ id, name, price }) => ({ id, name, price })),
     themes: THEMES.map(({ id, name, price }) => ({ id, name, price })),

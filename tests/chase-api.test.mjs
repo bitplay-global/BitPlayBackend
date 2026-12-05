@@ -62,7 +62,8 @@ console.log('\n--- config and profile ---');
 let r = await get('/config');
 const c = r.body.config;
 check('config defaults', r.body.success && c.enabled === true && c.pointsPerScore === 100 && c.bestBonus === 20 && c.maxPointsPerGame === 150
-  && Object.keys(c).sort().join() === 'bestBonus,enabled,maxPointsPerGame,mazes,pointsPerScore,skins,themes', JSON.stringify(r.body));
+  && Object.keys(c).sort().join() === 'baseLives,bestBonus,enabled,lifePrice,maxBoughtLives,maxPointsPerGame,mazes,pointsPerScore,skins,themes,upgrades'
+  && c.baseLives === 3 && c.lifePrice === 100 && c.maxBoughtLives === 2 && c.upgrades.map(u => u.id).join() === 'chase_life_1,chase_life_2', JSON.stringify(r.body));
 check('config catalog', JSON.stringify(c.mazes) === JSON.stringify([
   { id: 'grid', name: 'Grid', unlockLevel: 3, price: 0 }, { id: 'circuit', name: 'Circuit', unlockLevel: 3, price: 1000 },
   { id: 'vault', name: 'Vault', unlockLevel: 3, price: 2000 }, { id: 'orbit', name: 'Orbit', unlockLevel: 3, price: 3000 },
@@ -232,6 +233,58 @@ r = await post('/continue', { user_id: K, session_id: uid() });
 check('continue unknown session 404', r.status === 404);
 r = await post('/continue', { user_id: K });
 check('continue without session 400', r.status === 400);
+
+console.log('\n--- extra lives paid with Play Points ---');
+const LP = uid();
+const sl = await start(LP);
+check('start returns 3 lives by default', sl.body.lives === 3, JSON.stringify(sl.body));
+r = await post('/continue', { user_id: LP, session_id: sl.body.session_id, method: 'points' });
+check('paid life without points 400, no slot taken', r.status === 400 && r.body.code === 'INSUFFICIENT_POINTS'
+  && (await Session.findById(sl.body.session_id).lean()).boughtLives === 0, JSON.stringify(r.body));
+await setPts(LP, 250);
+r = await post('/continue', { user_id: LP, session_id: sl.body.session_id, method: 'points' });
+check('paid life charges 100', r.body.success && r.body.balance === 150 && r.body.price === 100 && r.body.boughtLives === 1 && (await pts(LP)) === 150, JSON.stringify(r.body));
+r = await post('/continue', { user_id: LP, session_id: sl.body.session_id, method: 'points' });
+check('second paid life ok', r.body.success && r.body.balance === 50);
+await setPts(LP, 1000);
+r = await post('/continue', { user_id: LP, session_id: sl.body.session_id, method: 'points' });
+check('third paid life refused, no charge', r.status === 409 && r.body.code === 'NO_LIVES_LEFT' && (await pts(LP)) === 1000, JSON.stringify(r.body));
+r = await post('/continue', { user_id: LP, session_id: sl.body.session_id, method: 'ad' });
+check('ad life still available after paid lives', r.body.success === true);
+r = await end(LP, sl.body.session_id, game(1000, { extraLife: true, livesUsed: 6 }));
+check('3 + 2 paid + 1 ad = 6 lives accepted', r.body.granted > 0 && r.body.reason === null, JSON.stringify(r.body));
+const sl2 = await start(LP);
+await post('/continue', { user_id: LP, session_id: sl2.body.session_id, method: 'points' });
+r = await end(LP, sl2.body.session_id, game(1000, { livesUsed: 5 }));
+check('5 lives with only 1 paid life rejected', r.body.granted === 0 && /lives/.test(r.body.reason), JSON.stringify(r.body));
+const sl3 = await start(LP);
+await setPts(LP, 100);
+const pc = await Promise.all(Array.from({ length: 4 }, () => post('/continue', { user_id: LP, session_id: sl3.body.session_id, method: 'points' })));
+check('concurrent paid lives never overspend', pc.filter(z => z.status === 200).length === 1 && (await pts(LP)) === 0
+  && (await Session.findById(sl3.body.session_id).lean()).boughtLives === 1);
+r = await post('/continue', { user_id: LP, session_id: sl3.body.session_id, method: 'gold' });
+check('bad method 400', r.status === 400 && r.body.code === 'BAD_METHOD');
+
+console.log('\n--- life upgrades ---');
+const UP = uid();
+await start(UP);
+await setPts(UP, 20000);
+r = await post('/shop/buy', { user_id: UP, item: 'chase_life_2' });
+check('second upgrade needs the first', r.status === 409 && r.body.code === 'NEEDS_PREVIOUS' && (await pts(UP)) === 20000, JSON.stringify(r.body));
+r = await post('/shop/buy', { user_id: UP, item: 'chase_life_1' });
+check('buy +1 life', r.body.success && r.body.balance === 17000 && r.body.lives === 4, JSON.stringify(r.body));
+r = await post('/shop/buy', { user_id: UP, item: 'chase_life_1' });
+check('upgrade owned once', r.status === 409 && r.body.code === 'ALREADY_OWNED');
+r = await post('/shop/buy', { user_id: UP, item: 'chase_life_2' });
+check('buy second +1 life', r.body.success && r.body.balance === 9000 && r.body.lives === 5, JSON.stringify(r.body));
+r = await get(`/profile/${UP}`);
+check('profile shows 5 lives', r.body.profile.lives === 5);
+const su = await start(UP);
+check('start returns 5 lives', su.body.lives === 5 && (await Session.findById(su.body.session_id).lean()).lives === 5);
+r = await end(UP, su.body.session_id, game(1000, { livesUsed: 5 }));
+check('5 lives accepted with upgrades', r.body.granted > 0 && r.body.reason === null, JSON.stringify(r.body));
+r = await post('/equip', { user_id: UP, skin: 'chase_life_1' });
+check('upgrade cannot be equipped', r.status === 400);
 
 console.log('\n--- shop and equip ---');
 const S = uid();

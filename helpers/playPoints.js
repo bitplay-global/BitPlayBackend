@@ -65,6 +65,24 @@ export async function ensurePointsProfile(user) {
 }
 
 /**
+ * Spends `amount` Play Points from the shared wallet if the balance covers it.
+ * Atomic (balance guard in the filter), so two concurrent spends can't take
+ * the wallet below zero.
+ * @returns {Promise<number|null>} the new balance, or null when there aren't enough points.
+ */
+export async function spendPoints(user, amount) {
+  const n = Math.round(Number(amount) || 0);
+  if (n <= 0) throw new Error('spendPoints: amount must be positive');
+  await ensurePointsProfile(user);
+  const p = await RunnerProfile.findOneAndUpdate(
+    { user, points: { $gte: n } },
+    { $inc: { points: -n } },
+    { new: true, lean: true, projection: { points: 1 } },
+  );
+  return p ? p.points : null;
+}
+
+/**
  * Credits a mini-game win in Play Points, charged against the daily budget.
  * `maxPerClaim` lets a game with its own server-side scoring (Bit Snake caps
  * a game at 150) use a different per-claim cap; the daily budget is shared.
