@@ -176,6 +176,47 @@ check('cannot equip unowned theme', r.status === 403);
 r = await post('/equip', { user_id: B, theme: 'hammer' });
 check('booster is not a theme', r.status === 400);
 
+console.log('\n--- collect goal ---');
+{
+  const G = uid();
+  // clear levels 1-3 so level 4 (a collect level: 16 gems of one kind) opens
+  for (const lv of [1, 2, 3]) { const sl = await start(G, lv); await end(G, sl.body.session_id, win(R.levelDef(lv).target + 10)); }
+  const def4 = R.levelDef(4);
+  check('level 4 has a collect goal', def4.collect && def4.collect.count === 16);
+  let sl = await start(G, 4);
+  r = await end(G, sl.body.session_id, { ...win(def4.target + 10), collected: 10 });
+  check('win without the collect goal rejected', r.body.granted === 0 && /collect/.test(r.body.reason), JSON.stringify(r.body));
+  sl = await start(G, 4);
+  r = await end(G, sl.body.session_id, win(def4.target + 10));
+  check('win with no collected count rejected on a collect level', r.body.granted === 0 && /collect/.test(r.body.reason));
+  sl = await start(G, 4);
+  r = await end(G, sl.body.session_id, { ...win(def4.target + 10), collected: 99999 });
+  check('impossible collected count rejected', r.body.granted === 0 && /too many gems/.test(r.body.reason));
+  sl = await start(G, 4);
+  r = await end(G, sl.body.session_id, { ...win(def4.target + 10), collected: 16 });
+  check('win with the collect goal met accepted', r.body.granted > 0 && r.body.reason === null && r.body.unlockedNext === true, JSON.stringify(r.body));
+}
+
+console.log('\n--- leaderboard ---');
+{
+  // fresh users with known stars
+  const A = uid(); const Bu = uid(); const Cu = uid();
+  const s1 = await start(A, 1); await end(A, s1.body.session_id, win(R.levelDef(1).target * 2));   // 3 stars
+  const s2 = await start(Bu, 1); await end(Bu, s2.body.session_id, win(R.levelDef(1).target));     // 1 star
+  const s3 = await start(Cu, 1); await end(Cu, s3.body.session_id, win(R.levelDef(1).target * 1.5)); // 2 stars
+  const s3b = await start(Cu, 1); await end(Cu, s3b.body.session_id, win(R.levelDef(1).target * 2)); // replay to 3 stars
+  const pa = await MatchProfile.findOne({ user: A }).lean();
+  const pc = await MatchProfile.findOne({ user: Cu }).lean();
+  check('totalStars kept from the best stars per level', pa.totalStars === 3 && pc.totalStars === 3, JSON.stringify([pa.totalStars, pc.totalStars]));
+  const { clear } = await import('../helpers/ttlCache.js'); clear('match:');
+  r = await get(`/leaderboard?userId=${Bu}`);
+  check('leaderboard sorted by stars', r.body.success && r.body.rows.length >= 3 && r.body.rows.every((x, i, a) => i === 0 || a[i - 1].stars >= x.stars), JSON.stringify(r.body.rows.slice(0, 5)));
+  check('rows have rank, name, stars, level', ['rank', 'name', 'stars', 'level'].every(k => k in r.body.rows[0]));
+  check('me: rank below players with more stars', r.body.me && r.body.me.stars === 1 && r.body.me.rank > 1, JSON.stringify(r.body.me));
+  r = await get(`/leaderboard?userId=${uid()}`);
+  check('me null for a player with no stars', r.body.me === null);
+}
+
 console.log('\n--- pure rules ---');
 check('levelDef mirrors the app', JSON.stringify(R.levelDef(1)) === JSON.stringify({ level: 1, moves: 20, target: 2500, kinds: 5, collect: null })
   && R.levelDef(11).kinds === 6 && R.levelDef(5).moves === 24 && R.levelDef(4).collect.count === 16);

@@ -19,6 +19,7 @@ import MatchSession from '../../models/MatchSession.js';
 import RunnerProfile from '../../models/RunnerProfile.js';
 import UserMiningDetail from '../../models/UserMiningDetails.js';
 import { requestDayString } from '../../helpers/clientTime.js';
+import { cached } from '../../helpers/ttlCache.js';
 import { creditGamePoints, ensurePointsProfile, spendPoints } from '../../helpers/playPoints.js';
 import { displayName, recordGamePoints } from '../../helpers/gameEngagement.js';
 import { buildMatchConfig, getMatchSettings } from '../../helpers/matchSettings.js';
@@ -280,6 +281,12 @@ router.post('/end', handle(async (req, res) => {
       );
       const prevStars = (before?.stars instanceof Map ? before.stars.get(String(level)) : before?.stars?.[String(level)]) || 0;
       const firstClear = prevStars === 0;
+      if (stars > prevStars) {
+        // keep the leaderboard total in step (recomputed from the map, so it never drifts)
+        const now2 = await MatchProfile.findOne({ user }, { stars: 1 }).lean();
+        const total = Object.values(now2?.stars || {}).reduce((a, b) => a + (Number(b) || 0), 0);
+        await MatchProfile.updateOne({ user }, { $set: { totalStars: total, starsAt: now } });
+      }
       const u = await MatchProfile.updateOne({ user, unlocked: level - 1 }, { $set: { unlocked: level } });
       const settings = await getMatchSettings();
       const asked = matchPoints({ won: true, stars, firstClear }, settings);
@@ -303,7 +310,30 @@ router.post('/end', handle(async (req, res) => {
   }
 }));
 
-// 7. Shop: themes (owned once) and boosters (stack up to max).
+// 7. Leaderboard: players by total stars, then highest level cleared.
+router.get('/leaderboard', handle(async (req, res) => {
+  const top = await cached('match:lb', 30_000, () => MatchProfile.find(
+    { totalStars: { $gt: 0 } }, { name: 1, totalStars: 1, unlocked: 1 },
+  ).sort({ totalStars: -1, unlocked: -1, starsAt: 1 }).limit(50).lean());
+  const user = userIdFrom(req);
+  let me = null;
+  if (user) {
+    const mp = await MatchProfile.findOne({ user }, { totalStars: 1, unlocked: 1 }).lean();
+    if (mp && mp.totalStars > 0) {
+      const ahead = await MatchProfile.countDocuments({
+        $or: [{ totalStars: { $gt: mp.totalStars } }, { totalStars: mp.totalStars, unlocked: { $gt: mp.unlocked || 0 } }],
+      });
+      me = { rank: ahead + 1, stars: mp.totalStars, level: mp.unlocked || 0 };
+    }
+  }
+  res.json({
+    success: true,
+    rows: top.map((r, i) => ({ rank: i + 1, name: r.name || 'Player', stars: r.totalStars, level: r.unlocked || 0 })),
+    me,
+  });
+}));
+
+// 8. Shop: themes (owned once) and boosters (stack up to max).
 router.post('/shop/buy', handle(async (req, res) => {
   const user = userIdFrom(req);
   if (!user) return fail(res, 400, 'BAD_USER_ID', 'Invalid user id.');
@@ -337,7 +367,7 @@ router.post('/shop/buy', handle(async (req, res) => {
   res.json({ success: true, balance: wallet.points, owned: ownedList(p), boosters: boosterView(p) });
 }));
 
-// 8. Equip an owned theme.
+// 9. Equip an owned theme.
 router.post('/equip', handle(async (req, res) => {
   const user = userIdFrom(req);
   if (!user) return fail(res, 400, 'BAD_USER_ID', 'Invalid user id.');

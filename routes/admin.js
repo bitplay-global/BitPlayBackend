@@ -31,6 +31,7 @@ import { safeAdminNext, ADMIN_HOME } from '../helpers/adminRedirect.js';
 import GoogleAds from '../models/GoogleAds.js';
 import { clear as clearCache } from '../helpers/ttlCache.js';
 import runnerAdminRouter from './admin_runner.js';
+import gamesAdminRouter from './admin_games.js';
 
 const { users_count_comparision, transactions_count_comparision, supportTickets_count_comparision } = dbActions;
 const {
@@ -56,6 +57,8 @@ const requireAuth = (req, res, next) => {
 
 // Bit Runner mini-game: settings, billboards, analytics (routes/admin_runner.js).
 router.use('/runner', runnerAdminRouter(requireAuth));
+// Bit Snake / Bit Chase / Bit Match: on/off, points, prices (routes/admin_games.js).
+router.use('/games', gamesAdminRouter(requireAuth));
 
 // Login page
 router.get('/login', (req, res) => {

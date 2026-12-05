@@ -89,7 +89,8 @@ const isNonNegInt = v => Number.isSafeInteger(v) && v >= 0;
 export function checkMatchGame(body, elapsedMs, session) {
   const { score, movesUsed, durationMs } = body || {};
   const won = body?.won;
-  const game = { score, movesUsed, durationMs, won };
+  const collected = body?.collected ?? 0;
+  const game = { score, movesUsed, durationMs, won, collected };
   const no = reason => ({ ok: false, reason, game: sanitize(game) });
   if (![score, movesUsed, durationMs].every(isNonNegInt)) return no('values must be non-negative integers');
   if (typeof won !== 'boolean') return no('won must be true or false');
@@ -103,6 +104,10 @@ export function checkMatchGame(body, elapsedMs, session) {
   if (score > actions * MAX_SCORE_PER_ACTION + leftBonus) return no('score too high');
   if (won && score < def.target) return no('won below the target');
   if (won && movesUsed === 0) return no('won without a move');
+  if (!isNonNegInt(collected)) return no('collected must be a non-negative integer');
+  // 64 gems is the most one action can clear.
+  if (collected > actions * 64) return no('too many gems collected');
+  if (won && def.collect && collected < def.collect.count) return no('won without the collect goal');
   return { ok: true, game };
 }
 
