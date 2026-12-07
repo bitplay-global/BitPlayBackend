@@ -69,7 +69,17 @@ export function isSuspended(userId) {
 
 /** The user a request is about: the token user, else the id it names. */
 export function requestUserId(req) {
-  const id = req.authUserId || _internals.claimedUserIds(req)[0];
+  let id = req.authUserId;
+  if (!id) {
+    try {
+      id = _internals.claimedUserIds(req)[0];
+    } catch {
+      // Malformed ids (e.g. an operator object in ?userId) make claimedUserIds
+      // throw; fall back to an id in the path so the request is still refused
+      // with 400 and counted against that user.
+      id = (String(req.path || "").match(/\b[0-9a-f]{24}\b/i) || [])[0];
+    }
+  }
   return id && OBJECT_ID.test(id) ? id.toLowerCase() : null;
 }
 
