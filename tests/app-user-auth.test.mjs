@@ -136,5 +136,14 @@ console.log('\n--- balance input ---');
 r = await bal({ userId: String(A), asset: 'BTC', amount: -5 }, tA);
 check('negative BTC amount: 400', r.status === 400, `status ${r.status}`);
 
+console.log('\n--- version label for the unauthenticated log ---');
+{
+  const { appVersionLabel } = await import('../middleware/appUserAuth.js');
+  const fake = h => ({ get: n => h[n] });
+  check('label from app headers', appVersionLabel(fake({ 'x-app-platform': 'android', 'x-app-version': '2.0.5', 'x-app-build': '449' })) === 'android 2.0.5 (449)');
+  check('label without headers', appVersionLabel(fake({})) === 'no-version');
+  check('label strips odd characters', appVersionLabel(fake({ 'x-app-version': '2.0<script>' })) === '? 2.0script');
+}
+
 console.log(`\n=== ${pass} passed, ${fail} failed ===`);
 server.close(); await mongoose.disconnect(); await mongod.stop(); process.exit(fail ? 1 : 0);

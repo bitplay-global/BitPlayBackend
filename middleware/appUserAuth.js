@@ -137,14 +137,35 @@ async function loadUser(id) {
   return users.findOne(query, { projection: { isActive: 1, mfaVerifiedJtis: 1 } });
 }
 
-// Adoption signal, throttled so it can't flood the log.
+// Adoption signal, throttled so it can't flood the log. Counts are kept per app
+// version (from the x-app-* headers) so we can see who would be refused once
+// ENFORCE_API_AUTH is on.
 let unauthCount = 0;
 let unauthWindowStart = Date.now();
-function noteUnauthenticated(path) {
+let unauthByVersion = new Map();
+const MAX_VERSION_KEYS = 30;
+const headerBit = (req, name, max) => {
+  const v = String(req.get(name) || "").replace(/[^\w.\-]/g, "").slice(0, max);
+  return v;
+};
+export function appVersionLabel(req) {
+  const platform = headerBit(req, "x-app-platform", 10);
+  const version = headerBit(req, "x-app-version", 20);
+  const build = headerBit(req, "x-app-build", 20);
+  if (!platform && !version && !build) return "no-version";
+  return `${platform || "?"} ${version || "?"}${build ? ` (${build})` : ""}`;
+}
+function noteUnauthenticated(path, req) {
   unauthCount += 1;
+  const label = appVersionLabel(req);
+  if (unauthByVersion.has(label) || unauthByVersion.size < MAX_VERSION_KEYS) {
+    unauthByVersion.set(label, (unauthByVersion.get(label) || 0) + 1);
+  }
   if (Date.now() - unauthWindowStart >= 60_000) {
-    console.warn(`[AppAuth] unauthenticated user-scoped requests in the last minute: ${unauthCount} (e.g. ${path})`);
+    const versions = [...unauthByVersion].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k}=${n}`).join(", ");
+    console.warn(`[AppAuth] unauthenticated user-scoped requests in the last minute: ${unauthCount} (e.g. ${path}) versions: ${versions}`);
     unauthCount = 0;
+    unauthByVersion = new Map();
     unauthWindowStart = Date.now();
   }
 }
@@ -195,7 +216,7 @@ export async function appUserAuth(req, res, next) {
       if (process.env.ENFORCE_API_AUTH === "true") {
         return deny(res, 401, "AUTH_REQUIRED", "Please sign in again.");
       }
-      noteUnauthenticated(`${req.method} ${req.path}`);
+      noteUnauthenticated(`${req.method} ${req.path}`, req);
     }
     return next();
   } catch (err) {
