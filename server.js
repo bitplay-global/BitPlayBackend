@@ -87,7 +87,10 @@ app.use(session({
   }
 }));
 
-// Body parser
+// Body parser. The Bit Runner billboard image upload sends a base64 data URL
+// (image <= 2 MB, so ~2.7 MB of JSON); only that admin route gets the larger
+// limit. It must come first: the default parser would refuse it at 100 kB.
+app.use('/admin/runner/upload-image', express.json({ limit: '3mb' }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 // Refuse MongoDB operators smuggled through query strings or bodies

@@ -27,7 +27,7 @@ const mk = async (user, tz, days) => {
   await Mining.collection.insertOne({ user, timezone: tz, offset: -330, hashpower: 0 });
   for (const d of days) await Log.create({ user, gh: 5, day: d, game: 'Lucky Dice' });
 };
-await mk('atRisk', 'Asia/Kolkata', [day(28), day(29)]);       // 2-day streak, not today -> remind, today = day 3 pays +10
+await mk('atRisk', 'Asia/Kolkata', [day(28), day(29)]);       // 2-day streak, not today -> remind, today = day 3 pays +100 Play Points
 await mk('playedToday', 'Asia/Kolkata', [day(29), day(30)]);  // already played
 await mk('wrongHour', 'America/New_York', [day(29)]);         // 10:30 there
 await mk('noStreak', 'Asia/Kolkata', [day(27)]);              // broken (gap)
@@ -40,7 +40,7 @@ console.log('\n--- streak reminder ---');
 let r = await R.sendStreakReminders({ now, send });
 const users = sent.flatMap(s => s.users);
 check('only the player at risk', users.join() === 'atRisk', users.join());
-check('says the streak and today\'s bonus', /2-day game streak/.test(sent[0]?.n.title) && /\+10 GH\/s/.test(sent[0]?.n.body), JSON.stringify(sent[0]?.n));
+check('says the streak and today\'s bonus', /2-day game streak/.test(sent[0]?.n.title) && /\+100 Play Points/.test(sent[0]?.n.body), JSON.stringify(sent[0]?.n));
 sent.length = 0;
 r = await R.sendStreakReminders({ now: new Date(now.getTime() + 20 * 60000), send });
 check('not twice the same day', sent.length === 0, JSON.stringify(sent));
@@ -58,7 +58,7 @@ sent.length = 0;
 r = await R.sendLeaderboardReminders({ now, send });
 check('top players nudged', r.players === 3 && sent.length === 3);
 check('#1 told they lead', /#1/.test(sent[0].n.title));
-check('#3 told the gap to #2', /#3/.test(sent[2].n.title) && /20 GH\/s behind #2/.test(sent[2].n.body), sent[2].n.body);
+check('#3 told the gap to #2', /#3/.test(sent[2].n.title) && /200 Play Points behind #2/.test(sent[2].n.body), sent[2].n.body);
 sent.length = 0;
 await R.sendLeaderboardReminders({ now, send });
 check('once per day', sent.length === 0);

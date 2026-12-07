@@ -1,0 +1,319 @@
+<%- include('partials/header', { title }) %>
+<%- include('partials/sidebar', { user }) %>
+
+<style>
+  .rn-card { background: linear-gradient(135deg, #0f172a, #1e293b); border-radius: 1rem; padding: 1.5rem; margin-bottom: 1.5rem; }
+  .rn-card h5 { color: #fff; margin-bottom: .75rem; }
+  .rn-card .form-control, .rn-card .form-select { background: #0b1220; color: #e2e8f0; border-color: #334155; }
+  .rn-preview { width: 100%; max-width: 360px; aspect-ratio: 16 / 9; border-radius: .75rem; overflow: hidden; position: relative; background: #111827; border: 2px solid #f59e0b; }
+  .rn-preview img.main { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .rn-preview .bar { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: .5rem; padding: .4rem .6rem; background: rgba(0,0,0,.65); color: #fff; font-weight: 600; }
+  .rn-preview .bar img { width: 24px; height: 24px; border-radius: 4px; object-fit: contain; background: #fff; }
+  .rn-preview .empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #64748b; }
+  .rn-thumb { width: 96px; height: 54px; object-fit: cover; border-radius: .35rem; background: #111827; }
+  .rn-table td, .rn-table th { vertical-align: middle; }
+  .rn-muted { color: #94a3b8; font-size: .85rem; }
+</style>
+
+<div class="main-content p-4 text-light">
+  <h2 class="mb-1">Bit Runner</h2>
+  <p class="rn-muted mb-4">Endless runner mini-game. Rewards are <strong>Runner Points only</strong> &mdash; never GH/s, BTC or balance; points cannot be converted, transferred or bought.</p>
+
+  <% if (flash.message) { %><div class="alert alert-success"><%= flash.message %></div><% } %>
+  <% if (flash.error) { %><div class="alert alert-danger"><%= flash.error %></div><% } %>
+
+  <!-- Today -->
+  <div class="row g-3 mb-4">
+    <div class="col-md-3"><div class="rn-card mb-0"><div class="rn-muted">Runs started today (UTC)</div><div class="fs-3 fw-bold"><%= lb.runsStarted %></div></div></div>
+    <div class="col-md-3"><div class="rn-card mb-0"><div class="rn-muted">Runs finished today (UTC)</div><div class="fs-3 fw-bold"><%= lb.runsFinished %></div></div></div>
+    <div class="col-md-3"><div class="rn-card mb-0"><div class="rn-muted">Billboard impressions (range)</div><div class="fs-3 fw-bold"><%= stats.totals.impressions %></div></div></div>
+    <div class="col-md-3"><div class="rn-card mb-0"><div class="rn-muted">Billboard CTR (range)</div><div class="fs-3 fw-bold"><%= stats.totals.ctr %>%</div></div></div>
+  </div>
+
+  <!-- Settings -->
+  <div class="rn-card">
+    <h5><i class="fas fa-sliders me-2"></i>Settings</h5>
+    <form method="POST" action="/admin/runner/settings" class="row g-3">
+      <div class="col-md-2 form-check form-switch ms-2 mt-4">
+        <input class="form-check-input" type="checkbox" name="enabled" id="rnEnabled" <%= settings.enabled ? 'checked' : '' %>>
+        <label class="form-check-label" for="rnEnabled">Enabled</label>
+      </div>
+      <div class="col-md-2"><label class="form-label">Points per coin</label><input type="number" min="0" max="100" name="coinPoints" class="form-control" value="<%= settings.coinPoints %>"></div>
+      <div class="col-md-2"><label class="form-label">Points per box</label><input type="number" min="0" max="1000" name="boxPoints" class="form-control" value="<%= settings.boxPoints %>"></div>
+      <div class="col-md-2"><label class="form-label">Max coins / stage</label><input type="number" min="0" max="1000" name="maxCoinsPerStage" class="form-control" value="<%= settings.maxCoinsPerStage %>"></div>
+      <div class="col-md-2"><label class="form-label">Max boxes / stage</label><input type="number" min="0" max="50" name="maxBoxesPerStage" class="form-control" value="<%= settings.maxBoxesPerStage %>"></div>
+      <div class="col-12"><label class="form-label">Stage clear bonus (stages 1&ndash;6)</label>
+        <div class="d-flex gap-2 flex-wrap">
+          <% settings.stagePoints.forEach(function (p, i) { %>
+            <input type="number" min="0" max="10000" name="stagePoints<%= i + 1 %>" class="form-control" style="max-width: 110px" value="<%= p %>" title="Stage <%= i + 1 %>">
+          <% }) %>
+        </div>
+      </div>
+      <div class="col-md-3"><label class="form-label">Min seconds, stages 1&ndash;5</label><input type="number" min="5" max="600" name="stageMinSeconds" class="form-control" value="<%= settings.stageMinSeconds %>"></div>
+      <div class="col-md-3"><label class="form-label">Min seconds, final stage</label><input type="number" min="5" max="600" name="finalMinSeconds" class="form-control" value="<%= settings.finalMinSeconds %>"></div>
+      <div class="col-md-3"><label class="form-label">Streak bonus per day (0.1 = 10%)</label><input type="number" step="0.01" min="0" max="1" name="streakBonusPerDay" class="form-control" value="<%= settings.streakBonusPerDay %>"></div>
+      <div class="col-md-3"><label class="form-label">Streak bonus max (0.5 = 50%)</label><input type="number" step="0.01" min="0" max="1" name="streakBonusMax" class="form-control" value="<%= settings.streakBonusMax %>"></div>
+      <div class="col-12"><button class="btn btn-primary" type="submit">Save settings</button></div>
+    </form>
+  </div>
+
+  <!-- Billboards -->
+  <div class="rn-card">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+      <h5 class="mb-0"><i class="fas fa-rectangle-ad me-2"></i>Billboards</h5>
+      <button class="btn btn-success btn-sm" type="button" onclick="rnEdit(null)">+ New billboard</button>
+    </div>
+    <p class="rn-muted">Directly sold brand billboards, one per stage (newest live one wins). A billboard is served only when it is active, the advertiser agreement is on file, and today is within its dates.</p>
+    <div class="table-responsive">
+      <table class="table table-dark table-striped rn-table">
+        <thead><tr><th>Image</th><th>Brand</th><th>Stage</th><th>Status</th><th>Agreement</th><th>Dates</th><th>Target</th><th></th></tr></thead>
+        <tbody>
+          <% if (!billboards.length) { %><tr><td colspan="8" class="rn-muted">No billboards yet.</td></tr><% } %>
+          <% billboards.forEach(function (b) { %>
+            <tr>
+              <td><% if (b.imageUrl) { %><img class="rn-thumb" src="<%= b.imageUrl %>" alt=""><% } %></td>
+              <td><%= b.brandName %></td>
+              <td><%= b.stage %></td>
+              <td><%= b.active ? 'Active' : 'Inactive' %></td>
+              <td><%= b.agreementOnFile ? 'On file' : 'Missing' %></td>
+              <td class="rn-muted"><%= b.startDate ? new Date(b.startDate).toISOString().slice(0, 10) : '—' %> &rarr; <%= b.endDate ? new Date(b.endDate).toISOString().slice(0, 10) : '—' %></td>
+              <td class="rn-muted text-truncate" style="max-width: 220px"><%= b.targetUrl %></td>
+              <td class="text-nowrap">
+                <button type="button" class="btn btn-sm btn-outline-light" data-bb="<%= JSON.stringify({ id: String(b._id), brandName: b.brandName, websiteUrl: b.websiteUrl, targetUrl: b.targetUrl, title: b.title, imageUrl: b.imageUrl, logoUrl: b.logoUrl, stage: b.stage, active: b.active, agreementOnFile: b.agreementOnFile, startDate: b.startDate ? new Date(b.startDate).toISOString().slice(0, 10) : '', endDate: b.endDate ? new Date(b.endDate).toISOString().slice(0, 10) : '' }) %>" onclick="rnEdit(JSON.parse(this.dataset.bb))">Edit</button>
+                <form method="POST" action="/admin/runner/billboards/<%= b._id %>/delete" class="d-inline" onsubmit="return confirm('Delete this billboard? Its analytics are kept.')">
+                  <button class="btn btn-sm btn-outline-danger" type="submit">Delete</button>
+                </form>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Editor -->
+    <div id="rnEditor" class="border border-secondary rounded-3 p-3 mt-3" style="display: none">
+      <h6 id="rnEditorTitle" class="text-white">New billboard</h6>
+      <div id="rnErrors" class="alert alert-danger" style="display: none"></div>
+      <div id="rnWarnings" class="alert alert-warning" style="display: none"></div>
+      <div class="row g-3">
+        <div class="col-lg-7">
+          <input type="hidden" id="bbId">
+          <label class="form-label">Brand website</label>
+          <div class="input-group mb-2">
+            <input type="url" id="bbWebsiteUrl" class="form-control" placeholder="https://brand.com">
+            <button class="btn btn-outline-info" type="button" id="rnFetchBtn" onclick="rnFetchPreview()">Fetch preview</button>
+          </div>
+          <div class="rn-muted mb-2">Fetch preview reads the page's title, Open Graph image and icon to fill the form. Review everything before saving; nothing is published automatically.</div>
+          <div class="row g-2">
+            <div class="col-md-6"><label class="form-label">Brand name *</label><input type="text" id="bbBrandName" maxlength="60" class="form-control" oninput="rnRenderPreview()"></div>
+            <div class="col-md-6"><label class="form-label">Stage *</label>
+              <select id="bbStage" class="form-select"><% for (let s = 1; s <= 6; s++) { %><option value="<%= s %>">Stage <%= s %></option><% } %></select>
+            </div>
+            <div class="col-12"><label class="form-label">Target URL (opened on tap) *</label><input type="url" id="bbTargetUrl" class="form-control" placeholder="https://brand.com/offer"></div>
+            <div class="col-12"><label class="form-label">Title (internal)</label><input type="text" id="bbTitle" class="form-control"></div>
+            <div class="col-12"><label class="form-label">Billboard image URL</label><input type="text" id="bbImageUrl" class="form-control" oninput="rnRenderPreview()" placeholder="Filled by Fetch preview or upload"></div>
+            <div class="col-12"><label class="form-label">Or upload an image (PNG, JPG or WebP, max 2 MB)</label><input type="file" id="bbFile" accept="image/png,image/jpeg,image/webp" class="form-control" onchange="rnUpload(this)"></div>
+            <div class="col-12"><label class="form-label">Logo URL</label><input type="text" id="bbLogoUrl" class="form-control" oninput="rnRenderPreview()"></div>
+            <div class="col-md-6"><label class="form-label">Start date (UTC)</label><input type="date" id="bbStartDate" class="form-control allow-future"></div>
+            <div class="col-md-6"><label class="form-label">End date (UTC, inclusive)</label><input type="date" id="bbEndDate" class="form-control allow-future"></div>
+            <div class="col-12">
+              <div class="form-check"><input class="form-check-input" type="checkbox" id="bbAgreement"><label class="form-check-label" for="bbAgreement">Advertiser agreement on file <span class="rn-muted">(required to activate)</span></label></div>
+              <div class="form-check"><input class="form-check-input" type="checkbox" id="bbActive"><label class="form-check-label" for="bbActive">Active</label></div>
+            </div>
+          </div>
+          <div class="mt-3 d-flex gap-2">
+            <button class="btn btn-primary" type="button" id="rnSaveBtn" onclick="rnSave()">Save billboard</button>
+            <button class="btn btn-outline-secondary" type="button" onclick="document.getElementById('rnEditor').style.display='none'">Cancel</button>
+          </div>
+        </div>
+        <div class="col-lg-5">
+          <label class="form-label">Preview (as shown in the game)</label>
+          <div class="rn-preview" id="rnPreview"><div class="empty">No image</div></div>
+          <div class="rn-muted mt-2">Remote images are copied to our server when you save, so the app never loads them from the brand's site.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Analytics -->
+  <div class="rn-card">
+    <div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-2">
+      <h5 class="mb-0"><i class="fas fa-chart-column me-2"></i>Billboard analytics</h5>
+      <form method="GET" action="/admin/runner" class="d-flex gap-2 align-items-end">
+        <div><label class="form-label rn-muted mb-0">From</label><input type="date" name="from" class="form-control form-control-sm" value="<%= range.from %>"></div>
+        <div><label class="form-label rn-muted mb-0">To</label><input type="date" name="to" class="form-control form-control-sm" value="<%= range.to %>"></div>
+        <button class="btn btn-sm btn-outline-light" type="submit">Apply</button>
+      </form>
+    </div>
+    <p class="rn-muted">UTC days <%= range.from %> to <%= range.to %>. Unique players across all billboards: <strong><%= stats.totals.uniquePlayers %></strong>.</p>
+    <div class="row g-3">
+      <div class="col-lg-7">
+        <h6 class="text-white">Per billboard</h6>
+        <table class="table table-dark table-sm table-striped">
+          <thead><tr><th>Brand</th><th>Stage</th><th>Impressions</th><th>Unique players</th><th>Clicks</th><th>CTR</th></tr></thead>
+          <tbody>
+            <% if (!stats.billboards.length) { %><tr><td colspan="6" class="rn-muted">No events in this range.</td></tr><% } %>
+            <% stats.billboards.forEach(function (r) { %>
+              <tr><td><%= r.brandName %></td><td><%= r.stage || '—' %></td><td><%= r.impressions %></td><td><%= r.uniquePlayers %></td><td><%= r.clicks %></td><td><%= r.ctr %>%</td></tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+      <div class="col-lg-5">
+        <h6 class="text-white">Per stage</h6>
+        <table class="table table-dark table-sm table-striped">
+          <thead><tr><th>Stage</th><th>Impressions</th><th>Unique</th><th>Clicks</th><th>CTR</th></tr></thead>
+          <tbody>
+            <% stats.stages.forEach(function (r) { %>
+              <tr><td><%= r.stage %></td><td><%= r.impressions %></td><td><%= r.uniquePlayers %></td><td><%= r.clicks %></td><td><%= r.ctr %>%</td></tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Leaderboards -->
+  <div class="rn-card">
+    <h5><i class="fas fa-trophy me-2"></i>Leaderboard</h5>
+    <div class="row g-3">
+      <% [['Today (UTC)', lb.today], ['All time', lb.allTime]].forEach(function (pair) { %>
+        <div class="col-lg-6">
+          <h6 class="text-white"><%= pair[0] %></h6>
+          <table class="table table-dark table-sm table-striped">
+            <thead><tr><th>#</th><th>Player</th><th>User id</th><th>Score</th><th>Stage</th></tr></thead>
+            <tbody>
+              <% if (!pair[1].length) { %><tr><td colspan="5" class="rn-muted">No runs yet.</td></tr><% } %>
+              <% pair[1].forEach(function (r, i) { %>
+                <tr><td><%= i + 1 %></td><td><%= r.name %></td><td class="rn-muted"><%= r.user %></td><td><%= r.score %></td><td><%= r.stageReached %></td></tr>
+              <% }) %>
+            </tbody>
+          </table>
+        </div>
+      <% }) %>
+    </div>
+  </div>
+</div>
+
+<script>
+  (function () {
+    var $ = function (id) { return document.getElementById(id); };
+
+    window.rnRenderPreview = function () {
+      var img = $('bbImageUrl').value.trim();
+      var logo = $('bbLogoUrl').value.trim();
+      var name = $('bbBrandName').value.trim();
+      var safe = function (u) { return /^(https?:\/\/|\/uploads\/runner\/)/i.test(u) ? u : ''; };
+      var html = safe(img) ? '<img class="main" src="' + esc(safe(img)) + '" alt="">' : '<div class="empty">No image</div>';
+      if (name || safe(logo)) {
+        html += '<div class="bar">' + (safe(logo) ? '<img src="' + esc(safe(logo)) + '" alt="">' : '') + '<span>' + esc(name) + '</span></div>';
+      }
+      $('rnPreview').innerHTML = html;
+    };
+
+    function showList(el, items) {
+      if (items && items.length) { el.innerHTML = items.map(esc).join('<br>'); el.style.display = ''; }
+      else { el.innerHTML = ''; el.style.display = 'none'; }
+    }
+
+    window.rnEdit = function (b) {
+      b = b || { stage: 1 };
+      $('rnEditorTitle').textContent = b.id ? 'Edit billboard' : 'New billboard';
+      $('bbId').value = b.id || '';
+      $('bbWebsiteUrl').value = b.websiteUrl || '';
+      $('bbBrandName').value = b.brandName || '';
+      $('bbStage').value = String(b.stage || 1);
+      $('bbTargetUrl').value = b.targetUrl || '';
+      $('bbTitle').value = b.title || '';
+      $('bbImageUrl').value = b.imageUrl || '';
+      $('bbLogoUrl').value = b.logoUrl || '';
+      $('bbStartDate').value = b.startDate || '';
+      $('bbEndDate').value = b.endDate || '';
+      $('bbAgreement').checked = !!b.agreementOnFile;
+      $('bbActive').checked = !!b.active;
+      $('bbFile').value = '';
+      showList($('rnErrors'), []);
+      showList($('rnWarnings'), []);
+      $('rnEditor').style.display = '';
+      rnRenderPreview();
+      $('rnEditor').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+
+    async function postJson(url, body) {
+      var res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), credentials: 'same-origin' });
+      var data = {};
+      try { data = await res.json(); } catch (e) { data = { success: false, message: 'HTTP ' + res.status }; }
+      return data;
+    }
+
+    window.rnFetchPreview = async function () {
+      var url = $('bbWebsiteUrl').value.trim();
+      if (!url) { showList($('rnErrors'), ['Enter the brand website URL first.']); return; }
+      var btn = $('rnFetchBtn');
+      btn.disabled = true; btn.textContent = 'Fetching…';
+      try {
+        var d = await postJson('/admin/runner/fetch-preview', { url: url });
+        if (!d.success) { showList($('rnErrors'), [d.message || 'Fetch failed.']); return; }
+        showList($('rnErrors'), []);
+        if (!$('bbBrandName').value) $('bbBrandName').value = (d.siteName || d.title || '').slice(0, 60);
+        if (!$('bbTitle').value) $('bbTitle').value = d.title || '';
+        if (!$('bbTargetUrl').value) $('bbTargetUrl').value = d.finalUrl || url;
+        if (d.image) $('bbImageUrl').value = d.image;
+        if (d.logo) $('bbLogoUrl').value = d.logo;
+        var notes = [];
+        if (!d.image) notes.push('No Open Graph image found; upload one.');
+        notes.push('Review the filled fields before saving.');
+        showList($('rnWarnings'), notes);
+        rnRenderPreview();
+      } finally {
+        btn.disabled = false; btn.textContent = 'Fetch preview';
+      }
+    };
+
+    window.rnUpload = function (input) {
+      var f = input.files && input.files[0];
+      if (!f) return;
+      if (!/^image\/(png|jpeg|webp)$/.test(f.type)) { showList($('rnErrors'), ['Image must be PNG, JPG or WebP.']); input.value = ''; return; }
+      if (f.size > 2 * 1024 * 1024) { showList($('rnErrors'), ['Image must be 2 MB or smaller.']); input.value = ''; return; }
+      var reader = new FileReader();
+      reader.onload = async function () {
+        var d = await postJson('/admin/runner/upload-image', { dataUrl: reader.result });
+        if (!d.success) { showList($('rnErrors'), [d.message || 'Upload failed.']); return; }
+        showList($('rnErrors'), []);
+        $('bbImageUrl').value = d.url;
+        rnRenderPreview();
+      };
+      reader.readAsDataURL(f);
+    };
+
+    window.rnSave = async function () {
+      var body = {
+        id: $('bbId').value || undefined,
+        brandName: $('bbBrandName').value.trim(),
+        websiteUrl: $('bbWebsiteUrl').value.trim(),
+        targetUrl: $('bbTargetUrl').value.trim(),
+        title: $('bbTitle').value.trim(),
+        imageUrl: $('bbImageUrl').value.trim(),
+        logoUrl: $('bbLogoUrl').value.trim(),
+        stage: Number($('bbStage').value),
+        startDate: $('bbStartDate').value,
+        endDate: $('bbEndDate').value,
+        agreementOnFile: $('bbAgreement').checked,
+        active: $('bbActive').checked
+      };
+      if (body.active && !body.agreementOnFile) { showList($('rnErrors'), ['Advertiser agreement on file is required to activate a billboard.']); return; }
+      var btn = $('rnSaveBtn');
+      btn.disabled = true; btn.textContent = 'Saving…';
+      try {
+        var d = await postJson('/admin/runner/billboards', body);
+        if (!d.success) { showList($('rnErrors'), d.errors || [d.message || 'Save failed.']); return; }
+        if (d.warnings && d.warnings.length) alert('Saved.\n\n' + d.warnings.join('\n'));
+        location.reload();
+      } finally {
+        btn.disabled = false; btn.textContent = 'Save billboard';
+      }
+    };
+  })();
+</script>
+
+<%- include('partials/footer') %>

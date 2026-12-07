@@ -30,6 +30,11 @@ import purchase_handles from './api_routes/purchases.js'
 import privilege_handles from './api_routes/privileges.js'
 import news_handles from './api_routes/news.js'
 import mining_session_handles from './api_routes/mining-session-handles.js'
+import runner_handles from './api_routes/runner.js'
+import games_handles from './api_routes/games.js'
+import snake_handles from './api_routes/snake.js'
+import match_handles from './api_routes/match.js'
+import chase_handles from './api_routes/chase.js'
 import { getDashboardStats, getDashboardStatsFiltered } from '../helpers/dashboardStats.js';
 import { requireAdminAuth } from "../middleware/requireAdminAuth.js";
 import { getVersionPolicy } from '../helpers/versionPolicy.js';
@@ -58,6 +63,25 @@ router.get(['/deposit-address/:userId', '/deposit-address/:userId/:asset'], rate
 router.post('/help/create', rateLimit({ name: 'support-ticket', windowMs: MIN15, max: 10 }));
 router.post('/firebase_tokens/mining-stopped', rateLimit({ name: 'push-trigger', windowMs: MIN15, max: 30 }));
 router.post(['/daily-rewards/claim', '/claim_daily_miner', '/user_mining/:game-history/claim', '/user_mining/trading-claim'], rateLimit({ name: 'reward-claim', windowMs: MIN15, max: 60 }));
+// Bit Runner (Runner Points only; see routes/api_routes/runner.js).
+router.post('/runner/start', rateLimit({ name: 'runner-start', windowMs: MIN15, max: 40 }));
+router.post(['/runner/stage', '/runner/double', '/runner/revive', '/runner/end'], rateLimit({ name: 'runner-run', windowMs: MIN15, max: 300 }));
+router.post(['/runner/shop/buy', '/runner/equip'], rateLimit({ name: 'runner-shop', windowMs: MIN15, max: 60 }));
+router.post('/runner/billboard-events', rateLimit({ name: 'runner-billboard-events', windowMs: MIN15, max: 60 }));
+// Game Zone mini-game wins, paid in Play Points (see routes/api_routes/games.js).
+router.post('/games/claim', rateLimit({ name: 'games-claim', windowMs: MIN15, max: 120 }));
+// Bit Snake (Play Points only; see routes/api_routes/snake.js).
+router.post('/snake/start', rateLimit({ name: 'snake-start', windowMs: MIN15, max: 120 }));
+router.post(['/snake/end', '/snake/continue'], rateLimit({ name: 'snake-game', windowMs: MIN15, max: 240 }));
+router.post(['/snake/shop/buy', '/snake/equip'], rateLimit({ name: 'snake-shop', windowMs: MIN15, max: 60 }));
+// Bit Match (Play Points only; see routes/api_routes/match.js).
+router.post('/match/start', rateLimit({ name: 'match-start', windowMs: MIN15, max: 120 }));
+router.post(['/match/end', '/match/continue', '/match/booster'], rateLimit({ name: 'match-game', windowMs: MIN15, max: 300 }));
+router.post(['/match/shop/buy', '/match/equip'], rateLimit({ name: 'match-shop', windowMs: MIN15, max: 60 }));
+// Bit Chase (Play Points only; see routes/api_routes/chase.js).
+router.post('/chase/start', rateLimit({ name: 'chase-start', windowMs: MIN15, max: 120 }));
+router.post(['/chase/end', '/chase/continue'], rateLimit({ name: 'chase-game', windowMs: MIN15, max: 240 }));
+router.post(['/chase/shop/buy', '/chase/equip'], rateLimit({ name: 'chase-shop', windowMs: MIN15, max: 60 }));
 
 /**
  * BTC/USD price, so the app has a source of its own when CoinGecko and Binance
@@ -348,6 +372,11 @@ router.use('/purchases', purchase_handles);
 router.use('/privileges', privilege_handles);
 router.use('/news', news_handles);
 router.use('/mining-sessions', mining_session_handles);
+router.use('/runner', runner_handles);
+router.use('/games', games_handles);
+router.use('/snake', snake_handles);
+router.use('/match', match_handles);
+router.use('/chase', chase_handles);
 
 
 export default router;

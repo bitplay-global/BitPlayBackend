@@ -7,8 +7,9 @@
  *   node scripts/game-economy-report.js            (last 14 days)
  *   node scripts/game-economy-report.js --days 30
  *
- * Per day: game wins claimed, GH/s paid for them, players, streak and
- * referral bonuses (BonusGrant), and the top games over the period.
+ * Per day: game wins claimed, GH/s paid for them (old app builds), Play
+ * Points paid (current builds), players, streak bonuses (GH/s BonusGrant and
+ * Play Points PlayPointsBonus), referral bonuses, and the top games.
  * Each claimed win is one rewarded video watched, so "wins" is also the
  * number of claim videos from games.
  */
@@ -27,7 +28,7 @@ async function main() {
 
   const wins = await db.collection('gamerewardlogs').aggregate([
     { $match: { at: { $gte: since } } },
-    { $group: { _id: dayOf, wins: { $sum: 1 }, gh: { $sum: '$gh' }, players: { $addToSet: '$user' } } },
+    { $group: { _id: dayOf, wins: { $sum: 1 }, gh: { $sum: '$gh' }, points: { $sum: { $ifNull: ['$points', 0] } }, players: { $addToSet: '$user' } } },
     { $sort: { _id: 1 } },
   ]).toArray();
   const bonuses = await db.collection('bonusgrants').aggregate([
@@ -37,13 +38,19 @@ async function main() {
       n: { $sum: 1 }, gh: { $sum: '$hashpower' } } },
   ]).toArray();
   const bonusBy = new Map(bonuses.map(b => [`${b._id.day}|${b._id.kind}`, b]));
+  const ptsBonuses = await db.collection('playpointsbonus').aggregate([
+    { $match: { at: { $gte: since } } },
+    { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$at' } }, n: { $sum: 1 }, points: { $sum: '$points' } } },
+  ]).toArray();
+  const ptsBonusBy = new Map(ptsBonuses.map(b => [b._id, b]));
 
   console.log(`\nGame economy, last ${days} day(s) (UTC days)\n`);
-  console.log('day         wins   GH/s paid  players  streak bonus (n / GH)  referral bonus (n / GH)');
+  console.log('day         wins   GH/s paid  Play Points  players  streak bonus (n / GH)  streak bonus (n / pts)  referral bonus (n / GH)');
   for (const w of wins) {
     const s = bonusBy.get(`${w._id}|gamestreak`);
+    const sp = ptsBonusBy.get(w._id);
     const r = bonusBy.get(`${w._id}|referral`);
-    console.log(`${w._id}  ${String(w.wins).padStart(5)}  ${w.gh.toFixed(1).padStart(9)}  ${String(w.players.length).padStart(7)}  ${String(s ? `${s.n} / ${s.gh}` : '-').padStart(21)}  ${String(r ? `${r.n} / ${Math.round(r.gh)}` : '-').padStart(23)}`);
+    console.log(`${w._id}  ${String(w.wins).padStart(5)}  ${w.gh.toFixed(1).padStart(9)}  ${String(w.points).padStart(11)}  ${String(w.players.length).padStart(7)}  ${String(s ? `${s.n} / ${s.gh}` : '-').padStart(21)}  ${String(sp ? `${sp.n} / ${sp.points}` : '-').padStart(22)}  ${String(r ? `${r.n} / ${Math.round(r.gh)}` : '-').padStart(23)}`);
   }
   if (!wins.length) console.log('(no game wins recorded yet -- needs the app build that labels game wins)');
 

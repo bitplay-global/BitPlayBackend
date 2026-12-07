@@ -28,6 +28,10 @@ import { invoiceExpiry } from '../helpers/withdrawalDestination.js';
 import { assessUserCountry, restrictedCountries } from '../helpers/userCountry.js';
 import { escapeRegex } from "../helpers/escapeRegex.js";
 import { safeAdminNext, ADMIN_HOME } from '../helpers/adminRedirect.js';
+import GoogleAds from '../models/GoogleAds.js';
+import { clear as clearCache } from '../helpers/ttlCache.js';
+import runnerAdminRouter from './admin_runner.js';
+import gamesAdminRouter from './admin_games.js';
 
 const { users_count_comparision, transactions_count_comparision, supportTickets_count_comparision } = dbActions;
 const {
@@ -50,6 +54,11 @@ const requireAuth = (req, res, next) => {
     res.redirect('/admin/login');
   }
 };
+
+// Bit Runner mini-game: settings, billboards, analytics (routes/admin_runner.js).
+router.use('/runner', runnerAdminRouter(requireAuth));
+// Bit Snake / Bit Chase / Bit Match: on/off, points, prices (routes/admin_games.js).
+router.use('/games', gamesAdminRouter(requireAuth));
 
 // Login page
 router.get('/login', (req, res) => {
@@ -878,10 +887,11 @@ router.get('/profile', requireAuth, async (req, res) => {
 // Settings route – load withdrawal limits and AdMob status from DB
 router.get('/settings', requireAuth, async (req, res) => {
   try {
-    const [withdrawalLimits, admobConfigured, versionPolicy] = await Promise.all([
+    const [withdrawalLimits, admobConfigured, versionPolicy, interstitialIds] = await Promise.all([
       getWithdrawalLimits(),
       isAdMobConfigured(),
       getVersionPolicy(),
+      loadInterstitialIds(),
     ]);
     const settingsMessage = req.session.settingsMessage || null;
     const settingsError = req.session.settingsError || null;
@@ -909,6 +919,7 @@ router.get('/settings', requireAuth, async (req, res) => {
       admobConfigured,
       admobAuthUrl,
       versionPolicy,
+      interstitialIds,
     });
   } catch (err) {
     console.error('Error loading settings:', err);
@@ -922,8 +933,51 @@ router.get('/settings', requireAuth, async (req, res) => {
       admobConfigured: false,
       admobAuthUrl: null,
       versionPolicy: await getVersionPolicy(),
+      interstitialIds: {},
     });
   }
+});
+
+// Optional interstitial ad unit ids, per platform, production and test. Served
+// as ads.<platform>.interstitialId by GET /api/google-ads/ids (null when unset).
+// The gam_interstitial rows are the fallback demand source the app tries when
+// the AdMob unit has no fill (ads.<platform>.gamInterstitialId).
+const INTERSTITIAL_FIELDS = [
+  ['android', true, 'interstitialAndroidProd', 'interstitial'],
+  ['ios', true, 'interstitialIosProd', 'interstitial'],
+  ['android', false, 'interstitialAndroidTest', 'interstitial'],
+  ['ios', false, 'interstitialIosTest', 'interstitial'],
+  ['android', true, 'gamInterstitialAndroidProd', 'gam_interstitial'],
+  ['ios', true, 'gamInterstitialIosProd', 'gam_interstitial'],
+];
+
+async function loadInterstitialIds() {
+  const rows = await GoogleAds.find({ ad_type: { $in: ['interstitial', 'gam_interstitial'] } }).lean();
+  const out = {};
+  for (const [platform, production, field, adType] of INTERSTITIAL_FIELDS) {
+    out[field] = rows.find(r => r.ad_type === adType && r.platform === platform && !!r.production === production)?.ad_id || '';
+  }
+  return out;
+}
+
+router.post('/settings/interstitial-ids', requireAuth, async (req, res) => {
+  try {
+    for (const [platform, production, field, adType] of INTERSTITIAL_FIELDS) {
+      const value = typeof req.body?.[field] === 'string' ? req.body[field].trim() : '';
+      if (value && !/^ca-app-pub-\d+[/~]\d+$|^\/[\w./-]+$/.test(value)) {
+        throw new Error(`"${value}" does not look like an AdMob/GAM ad unit id.`);
+      }
+      const filter = { platform, production, ad_type: adType };
+      if (value) await GoogleAds.findOneAndUpdate(filter, { $set: { ad_id: value } }, { upsert: true });
+      else await GoogleAds.deleteMany(filter);
+    }
+    clearCache('ads:');
+    req.session.settingsMessage = 'Interstitial ad unit ids saved.';
+  } catch (err) {
+    console.error('Error saving interstitial ids:', err);
+    req.session.settingsError = err.message || 'Failed to save interstitial ids.';
+  }
+  return res.redirect('/admin/settings');
 });
 
 // Save withdrawal limits (min/max BTC) from admin settings

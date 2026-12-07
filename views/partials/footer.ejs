@@ -12,7 +12,8 @@
     var pad = function (n) { return String(n).padStart(2, '0'); };
     var today = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate());
     var nowLocal = today + 'T' + pad(now.getHours()) + ':' + pad(now.getMinutes());
-    document.querySelectorAll('input[type="date"]').forEach(function (el) { el.max = today; });
+    // .allow-future opts out (e.g. a billboard campaign's end date).
+    document.querySelectorAll('input[type="date"]:not(.allow-future)').forEach(function (el) { el.max = today; });
     document.querySelectorAll('input[type="datetime-local"]').forEach(function (el) { el.max = nowLocal; });
   })();
 </script>

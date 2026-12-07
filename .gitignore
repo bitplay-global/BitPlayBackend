@@ -22,3 +22,4 @@ cookies.txt
 
 # Runtime logs hold user ids, wallet addresses and amounts; never commit them.
 logs/
+public/uploads/

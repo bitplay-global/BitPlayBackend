@@ -36,6 +36,42 @@
       </div>
     </form>
   </div>
+
+  <div class="settings-card bg-dark rounded-4 p-4 mb-4 shadow-lg" style="background: linear-gradient(135deg, #0f172a, #1e293b);">
+    <h5 class="text-white mb-3"><i class="fas fa-rectangle-ad me-2"></i>Interstitial Ad Unit IDs</h5>
+    <p class="text-muted small mb-3">Optional. Returned to the app as <code>ads.android.interstitialId</code> / <code>ads.ios.interstitialId</code> by <code>/api/google-ads/ids</code>. Leave empty to send null.</p>
+    <% const iids = (typeof interstitialIds !== 'undefined' && interstitialIds) || {}; %>
+    <form method="POST" action="/admin/settings/interstitial-ids" class="row g-3 align-items-end">
+      <div class="col-md-3">
+        <label class="form-label text-white">Android (production)</label>
+        <input type="text" name="interstitialAndroidProd" class="form-control bg-dark text-light border-secondary" value="<%= iids.interstitialAndroidProd || '' %>" placeholder="ca-app-pub-.../...">
+      </div>
+      <div class="col-md-3">
+        <label class="form-label text-white">iOS (production)</label>
+        <input type="text" name="interstitialIosProd" class="form-control bg-dark text-light border-secondary" value="<%= iids.interstitialIosProd || '' %>" placeholder="ca-app-pub-.../...">
+      </div>
+      <div class="col-md-3">
+        <label class="form-label text-white">Android (test)</label>
+        <input type="text" name="interstitialAndroidTest" class="form-control bg-dark text-light border-secondary" value="<%= iids.interstitialAndroidTest || '' %>" placeholder="ca-app-pub-3940256099942544/1033173712">
+      </div>
+      <div class="col-md-3">
+        <label class="form-label text-white">iOS (test)</label>
+        <input type="text" name="interstitialIosTest" class="form-control bg-dark text-light border-secondary" value="<%= iids.interstitialIosTest || '' %>" placeholder="ca-app-pub-3940256099942544/4411468910">
+      </div>
+      <div class="col-md-6">
+        <label class="form-label text-white">Fallback, Android (production)</label>
+        <input type="text" name="gamInterstitialAndroidProd" class="form-control bg-dark text-light border-secondary" value="<%= iids.gamInterstitialAndroidProd || '' %>" placeholder="/network-code/unit or ca-app-pub-.../...">
+      </div>
+      <div class="col-md-6">
+        <label class="form-label text-white">Fallback, iOS (production)</label>
+        <input type="text" name="gamInterstitialIosProd" class="form-control bg-dark text-light border-secondary" value="<%= iids.gamInterstitialIosProd || '' %>" placeholder="/network-code/unit or ca-app-pub-.../...">
+      </div>
+      <div class="col-12"><p class="text-muted small mb-0">The fallback unit is tried only when the main unit has no ad to show.</p></div>
+      <div class="col-12">
+        <button type="submit" class="btn btn-primary">Save interstitial ids</button>
+      </div>
+    </form>
+  </div>
 <!-- 
   <div class="settings-card bg-dark rounded-4 p-4 mb-4 shadow-lg" style="background: linear-gradient(135deg, #0f172a, #1e293b);">
     <h5 class="text-white mb-3"><i class="fas fa-mobile-alt me-2"></i>App Version Update Policy</h5>
