@@ -64,7 +64,7 @@ export default function gamesAdminRouter(requireAuth) {
       if (game === 'snake') {
         await setSnakeSettings({
           enabled: checked(b.enabled), pointsPerFood: int(b.pointsPerFood), bestBonus: int(b.bestBonus),
-          maxPointsPerGame: int(b.maxPointsPerGame), continuePrice: int(b.continuePrice),
+          maxPointsPerGame: int(b.maxPointsPerGame), continuePrice: int(b.continuePrice), stageBonus: int(b.stageBonus),
         });
       } else if (game === 'chase') {
         await setChaseSettings({

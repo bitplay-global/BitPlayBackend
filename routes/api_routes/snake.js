@@ -256,7 +256,7 @@ router.post('/end', handle(async (req, res) => {
       const wallet = await ensurePointsProfile(user);
       result = { success: true, granted: 0, balance: wallet?.points || 0, best: bestOf(sp, mode, maze), isBest: false, reason: check.reason, unlocked: [] };
     } else {
-      const { score, food, bonus } = check.game;
+      const { score, food, bonus, stages } = check.game;
       const settings = await getSnakeSettings();
       const key = bestKey(mode, maze);
       const name = await playerName(user);
@@ -277,7 +277,7 @@ router.post('/end', handle(async (req, res) => {
       }
       await SnakeScore.create({ user, name, mode, maze, score, day: utcDay(now), week: isoWeek(now), at: now });
 
-      const asked = snakePoints({ food, bonus, isBest }, settings);
+      const asked = snakePoints({ food, bonus, isBest, stages }, settings);
       const mining = await UserMiningDetail.findOne({ user }, { offset: 1 }).lean();
       const today = requestDayString({ local_time: req.body?.local_time, offset: req.body?.offset, storedOffset: mining?.offset }, user);
       const c = await creditGamePoints({ user, points: asked, today, maxPerClaim: settings.maxPointsPerGame });

@@ -5,7 +5,7 @@
  */
 import AppSettings from '../models/AppSettings.js';
 import { cached, clear } from './ttlCache.js';
-import { normalizeSnakeSettings, MODES, MAZES, SKINS, THEMES, UPGRADES, MAX_BOUGHT_CONTINUES_PER_SESSION } from './snakeRules.js';
+import { normalizeSnakeSettings, MODES, MAZES, SKINS, THEMES, UPGRADES, MAX_BOUGHT_CONTINUES_PER_SESSION, FOOD_PER_STAGE, STAGE_MS } from './snakeRules.js';
 
 const KEY = 'snakeSettings';
 
@@ -35,6 +35,9 @@ export async function buildSnakeConfig() {
     bestBonus: s.bestBonus,
     maxPointsPerGame: s.maxPointsPerGame,
     continuePrice: s.continuePrice,
+    stageBonus: s.stageBonus,
+    foodPerStage: FOOD_PER_STAGE,
+    stageMs: STAGE_MS,
     maxBoughtContinues: MAX_BOUGHT_CONTINUES_PER_SESSION,
     upgrades: UPGRADES.map(({ id, name, price }) => ({ id, name, price })),
     modes: [...MODES],

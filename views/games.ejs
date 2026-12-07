@@ -44,6 +44,7 @@
       <div class="col-md-2"><label class="form-label">New-best bonus</label><input type="number" min="0" max="1000" name="bestBonus" class="form-control" value="<%= settings.snake.bestBonus %>"></div>
       <div class="col-md-2"><label class="form-label">Max points / game</label><input type="number" min="0" max="1000" name="maxPointsPerGame" class="form-control" value="<%= settings.snake.maxPointsPerGame %>"></div>
       <div class="col-md-3"><label class="form-label">Continue price (Play Points)</label><input type="number" min="1" max="100000" name="continuePrice" class="form-control" value="<%= settings.snake.continuePrice %>"></div>
+      <div class="col-md-2"><label class="form-label">Stage bonus</label><input type="number" min="0" max="100" name="stageBonus" class="form-control" value="<%= settings.snake.stageBonus %>"><div class="form-text">Per stage cleared (6 bits or 90 s)</div></div>
       <div class="col-12"><button class="btn btn-primary" type="submit">Save Bit Snake</button></div>
     </form>
   </div>

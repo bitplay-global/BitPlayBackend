@@ -47,7 +47,14 @@ export const THEMES = [
 export const FREE_ITEMS = [...SKINS, ...THEMES].filter(i => i.price === 0).map(i => i.id);
 export const DEFAULT_EQUIPPED = { skin: 'snake_skin_classic', theme: 'snake_theme_bitplay' };
 
-export const DEFAULT_SETTINGS = { enabled: true, pointsPerFood: 2, bestBonus: 20, maxPointsPerGame: 150, continuePrice: 100 };
+/**
+ * Stages: a stage ends after FOOD_PER_STAGE bits or STAGE_MS of play, whichever
+ * comes first; each stage cleared pays `stageBonus` and speeds the snake up.
+ */
+export const FOOD_PER_STAGE = 6;
+export const STAGE_MS = 90_000;
+
+export const DEFAULT_SETTINGS = { enabled: true, pointsPerFood: 2, bestBonus: 20, maxPointsPerGame: 150, continuePrice: 100, stageBonus: 5 };
 
 const nonNegInt = (v, d, max) => (Number.isInteger(v) && v >= 0 && v <= max ? v : d);
 
@@ -59,6 +66,7 @@ export function normalizeSnakeSettings(v = {}) {
     bestBonus: nonNegInt(v.bestBonus, DEFAULT_SETTINGS.bestBonus, 1000),
     maxPointsPerGame: nonNegInt(v.maxPointsPerGame, DEFAULT_SETTINGS.maxPointsPerGame, 1000),
     continuePrice: Number.isInteger(v.continuePrice) && v.continuePrice >= 1 && v.continuePrice <= 100000 ? v.continuePrice : DEFAULT_SETTINGS.continuePrice,
+    stageBonus: nonNegInt(v.stageBonus, DEFAULT_SETTINGS.stageBonus, 100),
   };
 }
 
@@ -96,14 +104,19 @@ const isNonNegInt = v => Number.isInteger(v) && v >= 0;
  */
 export function checkSnakeGame(body, elapsedMs) {
   const { score, food, bonus, length, durationMs, speedLevel } = body || {};
-  const game = { score, food, bonus, length, durationMs, speedLevel };
+  // Apps before 2.0.7 send no `stages`: they clear none (and their speed
+  // follows food only, which the speed check below still covers).
+  const stages = body?.stages === undefined ? 0 : body.stages;
+  const game = { score, food, bonus, length, durationMs, speedLevel, stages };
   const no = reason => ({ ok: false, reason, game: sanitize(game) });
-  if (![score, food, bonus, length, durationMs, speedLevel].every(isNonNegInt)) return no('values must be non-negative integers');
+  if (![score, food, bonus, length, durationMs, speedLevel, stages].every(isNonNegInt)) return no('values must be non-negative integers');
   if (durationMs > elapsedMs + 5000) return no('game longer than the session');
   if (food + bonus > durationMs / 140) return no('food eaten too fast');
   if (bonus > food / 3 + 1) return no('too many bonus bugs');
   if (length > 3 + food + bonus * 2 + 2) return no('snake too long');
-  if (speedLevel > 10 || speedLevel > 1 + Math.floor(food / 5)) return no('speed level too high');
+  // Each stage ends by bits or by time, so it is bounded by both together.
+  if (stages > Math.floor(food / FOOD_PER_STAGE) + Math.floor(durationMs / STAGE_MS)) return no('too many stages');
+  if (speedLevel > 10 || speedLevel > 1 + Math.max(stages, Math.floor(food / 5))) return no('speed level too high');
   if (score > (food + bonus * 5) * Math.max(speedLevel, 1)) return no('score too high');
   return { ok: true, game };
 }
@@ -115,7 +128,7 @@ function sanitize(g) {
 }
 
 /** Play Points asked for a plausible game (before the daily budget). */
-export function snakePoints({ food, bonus, isBest }, settings = DEFAULT_SETTINGS) {
-  const raw = settings.pointsPerFood * (food + bonus * 5) + (isBest ? settings.bestBonus : 0);
+export function snakePoints({ food, bonus, isBest, stages = 0 }, settings = DEFAULT_SETTINGS) {
+  const raw = settings.pointsPerFood * (food + bonus * 5) + (isBest ? settings.bestBonus : 0) + stages * (settings.stageBonus ?? 0);
   return Math.min(raw, settings.maxPointsPerGame);
 }

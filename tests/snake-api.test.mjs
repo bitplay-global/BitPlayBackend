@@ -170,6 +170,23 @@ check('accepted at the limits', R.checkSnakeGame({ score: 45, food: 10, bonus: 1
 sp = await SnakeProfile.findOne({ user: C }).lean();
 check('rejected games: no best, no points, no score rows, no log', sp.best.classic === 0 && (await pts(C)) === 0
   && !(await Score.exists({ user: C })) && !(await Log.exists({ user: C })) && sp.gamesPlayed === 12, JSON.stringify(sp));
+
+console.log('\n--- stages (6 bits or 90 s each) ---');
+{
+  const base = { score: 0, food: 0, bonus: 0, length: 3, durationMs: 200000, speedLevel: 3, stages: 2 };
+  check('time-only stages accepted (0 bits, 200 s, 2 stages)', R.checkSnakeGame(base, 200000).ok);
+  check('more stages than bits + time rejected', /too many stages/.test(R.checkSnakeGame({ ...base, stages: 3, speedLevel: 4 }, 200000).reason || ''));
+  check('speed above stages + 1 rejected', /speed level/.test(R.checkSnakeGame({ ...base, speedLevel: 4 }, 200000).reason || ''));
+  check('negative stages rejected', !R.checkSnakeGame({ ...base, stages: -1 }, 200000).ok);
+  check('old apps without stages still accepted', R.checkSnakeGame({ score: 30, food: 10, bonus: 0, length: 13, durationMs: 120000, speedLevel: 3 }, 120000).ok);
+  check('stage bonus in points', R.snakePoints({ food: 12, bonus: 0, isBest: false, stages: 2 }) === 24 + 10);
+  check('stage bonus still capped', R.snakePoints({ food: 70, bonus: 0, isBest: true, stages: 11 }) === 150);
+  const U = uid();
+  const x = await play(U, game(12, 0, { stages: 2 }));
+  check('API pays the stage bonus', x.r.body.granted === 24 + 20 + 10, JSON.stringify(x.r.body));
+  const cfg = (await get('/config')).body.config;
+  check('config has stage settings', cfg.stageBonus === 5 && cfg.foodPerStage === 6 && cfg.stageMs === 90000);
+}
 const stc = await start(C);
 await end(C, stc.body.session_id, game(10, 0, { score: 999 }));
 r = await end(C, stc.body.session_id, game(10));
