@@ -729,12 +729,7 @@ router.post('/trading-history', async (req, res) => {
     if (!user_id || !trade) {
       return res.status(400).json({ success: false, message: 'user_id and trade are required' });
     }
-    const mining = await UserMiningDetail.findOne({ user: user_id });
-    if (!mining) {
-      return res.status(404).json({ success: false, message: 'Mining details not found' });
-    }
-    mining.tradingHistory = mining.tradingHistory || [];
-    mining.tradingHistory.unshift({
+    const entry = {
       tradeId: trade.tradeId || trade.id,
       earnedAt: trade.earnedAt,
       points: trade.points || 0,
@@ -748,12 +743,19 @@ router.post('/trading-history', async (req, res) => {
       durationLabel: trade.durationLabel || '1 Min',
       won: trade.won,
       claimed: trade.claimed || false,
-    });
-    if (mining.tradingHistory.length > 50) {
-      mining.tradingHistory = mining.tradingHistory.slice(0, 50);
+    };
+    // Atomic push (newest first, 50 kept): no VersionError on concurrent
+    // saves. runValidators still checks the new trade's own fields.
+    const r = await UserMiningDetail.updateOne(
+      { user: user_id },
+      { $push: { tradingHistory: { $each: [entry], $position: 0, $slice: 50 } } },
+      { runValidators: true },
+    );
+    if (r.matchedCount === 0) {
+      return res.status(404).json({ success: false, message: 'Mining details not found' });
     }
-    await mining.save();
-    return res.json({ success: true, history: mining.tradingHistory.slice(0, 25) });
+    const mining = await UserMiningDetail.findOne({ user: user_id }, { tradingHistory: 1 }).lean();
+    return res.json({ success: true, history: (mining?.tradingHistory || []).slice(0, 25) });
   } catch (err) {
     console.error('Error saving trading history:', err);
     return res.status(500).json({ success: false, error: err.message });
@@ -886,35 +888,38 @@ router.get('/spin-history/:userId', async (req, res) => {
   }
 });
 
+const SPIN_STATUSES = ['lose', 'won_pending', 'claimed'];
+
 router.post('/spin-history', async (req, res) => {
   try {
     const { user_id, item } = req.body;
     if (!user_id || !item?.spinId) {
       return res.status(400).json({ success: false, message: 'user_id and item.spinId are required' });
     }
-    const mining = await UserMiningDetail.findOne({ user: user_id });
+    if (typeof item.spinId !== 'string' && typeof item.spinId !== 'number') {
+      return res.status(400).json({ success: false, message: 'item.spinId must be a string' });
+    }
+    const entry = {
+      spinId: String(item.spinId).slice(0, 80),
+      ts: Number(item.ts) || Date.now(),
+      sliceKey: String(item.sliceKey || 'unknown').slice(0, 40),
+      label: String(item.label || 'Spin').slice(0, 60),
+      gh: Number(item.gh) || 0,
+      status: SPIN_STATUSES.includes(item.status) ? item.status : 'won_pending',
+    };
+    // One atomic write: newest first, at most 150 kept, never the same spinId
+    // twice. (The old read-modify-save failed on concurrent spins with a
+    // VersionError, and on old records missing required ad-counter fields.)
+    await UserMiningDetail.updateOne(
+      { user: user_id, 'spinHistory.spinId': { $ne: entry.spinId } },
+      { $push: { spinHistory: { $each: [entry], $position: 0, $slice: 150 } } },
+    );
+    const mining = await UserMiningDetail.findOne({ user: user_id }, { spinHistory: 1 }).lean();
     if (!mining) {
       return res.status(404).json({ success: false, message: 'Mining details not found' });
     }
 
-    mining.spinHistory = mining.spinHistory || [];
-    const alreadyExists = mining.spinHistory.some((entry) => entry.spinId === item.spinId);
-    if (!alreadyExists) {
-      mining.spinHistory.unshift({
-        spinId: item.spinId,
-        ts: item.ts || Date.now(),
-        sliceKey: item.sliceKey || 'unknown',
-        label: item.label || 'Spin',
-        gh: item.gh || 0,
-        status: item.status || 'won_pending',
-      });
-      if (mining.spinHistory.length > 150) {
-        mining.spinHistory = mining.spinHistory.slice(0, 150);
-      }
-      await mining.save();
-    }
-
-    return res.json({ success: true, history: mining.spinHistory.slice(0, 100) });
+    return res.json({ success: true, history: (mining.spinHistory || []).slice(0, 100) });
   } catch (err) {
     console.error('Error saving spin history:', err);
     return res.status(500).json({ success: false, error: err.message });
@@ -927,17 +932,18 @@ router.post('/spin-history/claim', async (req, res) => {
     if (!user_id || !spinId) {
       return res.status(400).json({ success: false, message: 'user_id and spinId are required' });
     }
-    const mining = await UserMiningDetail.findOne({ user: user_id });
-    if (!mining) {
-      return res.status(404).json({ success: false, message: 'Mining details not found' });
+    if (typeof spinId !== 'string' && typeof spinId !== 'number') {
+      return res.status(400).json({ success: false, message: 'spinId must be a string' });
     }
-    const row = (mining.spinHistory || []).find((entry) => entry.spinId === spinId);
-    if (!row) {
-      return res.status(404).json({ success: false, message: 'Spin history not found' });
+    // Atomic, like POST /spin-history: no VersionError, no whole-record validation.
+    const r = await UserMiningDetail.updateOne(
+      { user: user_id, 'spinHistory.spinId': String(spinId) },
+      { $set: { 'spinHistory.$.status': 'claimed' } },
+    );
+    if (r.matchedCount === 0) {
+      const exists = await UserMiningDetail.exists({ user: user_id });
+      return res.status(404).json({ success: false, message: exists ? 'Spin history not found' : 'Mining details not found' });
     }
-    row.status = 'claimed';
-    mining.markModified('spinHistory');
-    await mining.save();
     return res.json({ success: true });
   } catch (err) {
     console.error('Error claiming spin history:', err);

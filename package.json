@@ -36,6 +36,7 @@
     "test:chase": "node tests/chase-api.test.mjs",
     "test:match": "node tests/match-api.test.mjs",
     "test:admin-games": "node tests/admin-games.test.mjs",
+    "test:spin-history": "node tests/spin-history.test.mjs",
     "test:runner": "node tests/runner-rules.test.mjs && node tests/ssrf-guard.test.mjs && node tests/runner-api.test.mjs",
     "check:models": "node scripts/check-model-indexes.js",
     "check:security": "sh scripts/security-checks.sh"
