@@ -80,6 +80,14 @@ await Log.create({ user: 'x', gh: 5, day: '2026-10-30', at: now }); // no game n
 const pop = await E.popularGames({ limit: 3, now });
 check('most played, last 30 days, by wins', pop.map(p => p.gameName).join('|') === 'BTC Trading|Lucky Dice|Spin & Win' && pop[0].totalSessions === 9, JSON.stringify(pop));
 check('unlabelled rows ignored, players counted', !pop.some(p => !p.gameName) && pop[0].players === 3);
+const feat = E.withFeatured([...pop, { gameName: 'Bit Match', totalSessions: 1, players: 1 }], ['Bit Snake', 'Bit Match', 'Bit Chase'], 10);
+check('featured games first, in order', feat.slice(0, 3).map(p => p.gameName).join('|') === 'Bit Snake|Bit Match|Bit Chase' && feat.every((p, i) => !!p.featured === (i < 3)), JSON.stringify(feat));
+check('featured not repeated, stats kept, most played follow', feat.filter(p => p.gameName === 'Bit Match').length === 1 && feat[1].totalSessions === 1 && feat.slice(3).map(p => p.gameName).join('|') === 'BTC Trading|Lucky Dice|Spin & Win');
+const has = E.appHasFeaturedGames;
+check('featured only for builds that have the new games',
+  has('android', '2.0.7') && has('android', '2.0.10') && has('android', '2.1.0') && has('ios', '65') && has('iOS', '66')
+  && !has('android', '2.0.6') && !has('android', '2.0.1') && !has('ios', '64') && !has(undefined, undefined) && !has('android', 'abc') && !has('ios', '2.0.7'));
+check('limit respected but featured always fit', E.withFeatured(pop, ['A', 'B', 'C'], 4).length === 4 && E.withFeatured(pop, ['A', 'B', 'C'], 1).length === 3);
 
 console.log(`\n=== ${pass} passed, ${fail} failed ===`);
 await mongoose.disconnect(); await mongod.stop(); process.exit(fail ? 1 : 0);

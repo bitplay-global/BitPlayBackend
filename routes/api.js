@@ -104,10 +104,13 @@ router.get('/btc-price', async (req, res) => {
 // The app has asked for this since the Game Zone shipped; it did not exist.
 router.get('/game-sessions/popular', async (req, res) => {
   try {
-    const { popularGames } = await import('../helpers/gameEngagement.js');
+    const { popularGames, withFeatured, appHasFeaturedGames } = await import('../helpers/gameEngagement.js');
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 30, 1), 50);
     const days = Math.min(Math.max(parseInt(req.query.days, 10) || 30, 1), 90);
-    return res.json({ success: true, popular: await popularGames({ limit, days }) });
+    const rows = await popularGames({ limit, days });
+    // Builds that have the new games get them first on Home (HOME_FEATURED_GAMES).
+    const featured = appHasFeaturedGames(req.get('x-app-platform'), req.get('x-app-version'));
+    return res.json({ success: true, popular: featured ? withFeatured(rows, undefined, limit) : rows });
   } catch (error) {
     console.error('Popular games error:', error.message);
     return res.status(500).json({ success: false, popular: [] });

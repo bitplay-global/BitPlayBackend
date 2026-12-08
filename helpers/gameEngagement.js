@@ -140,6 +140,35 @@ export function displayName(user) {
   return `Player ${String(user?._id || '').slice(-4)}`;
 }
 
+/**
+ * Games pinned to the front of the Home "Play & Earn" list, newest first.
+ * The app shows the first 3 names it knows, so builds without these games
+ * (Android before 2.0.7, iOS 64) skip them and keep their most-played games.
+ */
+export const HOME_FEATURED_GAMES = ['Bit Snake', 'Bit Match', 'Bit Chase'];
+
+/**
+ * True when the calling app build has the featured games: Android 2.0.7+ or
+ * iOS 65+ (iOS uses whole-number version names). Older builds get the plain
+ * most-played list -- 2.0.3 and older show its top 3 as the Game Zone's hot
+ * row and would render an empty row for games they don't have.
+ */
+export function appHasFeaturedGames(platform, version) {
+  const v = String(version || '').trim();
+  if (String(platform || '').toLowerCase() === 'ios') return /^\d+$/.test(v) && Number(v) >= 65;
+  const m = /^(\d+)\.(\d+)\.(\d+)/.exec(v);
+  if (!m) return false;
+  const [a, b, c] = m.slice(1).map(Number);
+  return a > 2 || (a === 2 && (b > 0 || c >= 7));
+}
+
+/** Featured games first (in order), then the most-played rows without repeats. */
+export function withFeatured(rows, featured = HOME_FEATURED_GAMES, limit = rows.length + featured.length) {
+  const byName = new Map(rows.map(r => [r.gameName, r]));
+  const head = featured.map(n => ({ ...(byName.get(n) || { gameName: n, totalSessions: 0, players: 0 }), featured: true }));
+  return [...head, ...rows.filter(r => !featured.includes(r.gameName))].slice(0, Math.max(limit, featured.length));
+}
+
 let popularCache = { at: 0, key: '', rows: [] };
 
 /**
