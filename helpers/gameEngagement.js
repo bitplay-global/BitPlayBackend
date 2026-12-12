@@ -141,11 +141,11 @@ export function displayName(user) {
 }
 
 /**
- * Games pinned to the front of the Home "Play & Earn" list, newest first.
+ * Games pinned to the front of the Home "Play & Earn" list, in this order.
  * The app shows the first 3 names it knows, so builds without these games
  * (Android before 2.0.7, iOS 64) skip them and keep their most-played games.
  */
-export const HOME_FEATURED_GAMES = ['Bit Snake', 'Bit Match', 'Bit Chase'];
+export const HOME_FEATURED_GAMES = ['Spin & Win', 'Bit Match', 'Bit Runner'];
 
 /**
  * True when the calling app build has the featured games: Android 2.0.7+ or
