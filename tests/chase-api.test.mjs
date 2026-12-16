@@ -65,11 +65,11 @@ check('config defaults', r.body.success && c.enabled === true && c.pointsPerScor
   && Object.keys(c).sort().join() === 'baseLives,bestBonus,enabled,lifePrice,maxBoughtLives,maxPointsPerGame,mazes,pointsPerScore,skins,themes,upgrades'
   && c.baseLives === 3 && c.lifePrice === 100 && c.maxBoughtLives === 2 && c.upgrades.map(u => u.id).join() === 'chase_life_1,chase_life_2', JSON.stringify(r.body));
 check('config catalog', JSON.stringify(c.mazes) === JSON.stringify([
-  { id: 'grid', name: 'Grid', unlockLevel: 3, price: 0 }, { id: 'circuit', name: 'Circuit', unlockLevel: 3, price: 1000 },
-  { id: 'vault', name: 'Vault', unlockLevel: 3, price: 2000 }, { id: 'orbit', name: 'Orbit', unlockLevel: 3, price: 3000 },
-  { id: 'core', name: 'Core', unlockLevel: 3, price: 5000 }])
-  && c.skins.map(s => `${s.id}:${s.price}`).join() === 'chase_skin_bitplay:0,chase_skin_gold:2000,chase_skin_neon:4000,chase_skin_prism:9000'
-  && c.themes.map(s => `${s.id}:${s.price}`).join() === 'chase_theme_bitplay:0,chase_theme_retro:0,chase_theme_matrix:2500,chase_theme_sunset:2500', JSON.stringify(c));
+  { id: 'grid', name: 'Grid', unlockLevel: 3, price: 0 }, { id: 'circuit', name: 'Circuit', unlockLevel: 3, price: 200 },
+  { id: 'vault', name: 'Vault', unlockLevel: 3, price: 400 }, { id: 'orbit', name: 'Orbit', unlockLevel: 3, price: 700 },
+  { id: 'core', name: 'Core', unlockLevel: 3, price: 1200 }])
+  && c.skins.map(s => `${s.id}:${s.price}`).join() === 'chase_skin_bitplay:0,chase_skin_gold:200,chase_skin_neon:800,chase_skin_prism:2500'
+  && c.themes.map(s => `${s.id}:${s.price}`).join() === 'chase_theme_bitplay:0,chase_theme_retro:0,chase_theme_matrix:300,chase_theme_sunset:300', JSON.stringify(c));
 
 const U = uid();
 r = await get(`/profile/${U}`);
@@ -289,11 +289,11 @@ await setPts(UP, 20000);
 r = await post('/shop/buy', { user_id: UP, item: 'chase_life_2' });
 check('second upgrade needs the first', r.status === 409 && r.body.code === 'NEEDS_PREVIOUS' && (await pts(UP)) === 20000, JSON.stringify(r.body));
 r = await post('/shop/buy', { user_id: UP, item: 'chase_life_1' });
-check('buy +1 life', r.body.success && r.body.balance === 17000 && r.body.lives === 4, JSON.stringify(r.body));
+check('buy +1 life', r.body.success && r.body.balance === 19200 && r.body.lives === 4, JSON.stringify(r.body));
 r = await post('/shop/buy', { user_id: UP, item: 'chase_life_1' });
 check('upgrade owned once', r.status === 409 && r.body.code === 'ALREADY_OWNED');
 r = await post('/shop/buy', { user_id: UP, item: 'chase_life_2' });
-check('buy second +1 life', r.body.success && r.body.balance === 9000 && r.body.lives === 5, JSON.stringify(r.body));
+check('buy second +1 life', r.body.success && r.body.balance === 17200 && r.body.lives === 5, JSON.stringify(r.body));
 r = await get(`/profile/${UP}`);
 check('profile shows 5 lives', r.body.profile.lives === 5);
 const su = await start(UP);
@@ -320,12 +320,12 @@ r = await post('/shop/buy', { user_id: S, item: 'chase_theme_retro' });
 check('free retro theme already owned 409', r.status === 409);
 await setPts(S, 5000);
 r = await post('/shop/buy', { user_id: S, item: 'chase_skin_gold' });
-check('buy skin', r.body.success && r.body.balance === 3000 && r.body.owned.includes('chase_skin_gold') && r.body.owned.includes('chase_theme_bitplay')
+check('buy skin', r.body.success && r.body.balance === 4800 && r.body.owned.includes('chase_skin_gold') && r.body.owned.includes('chase_theme_bitplay')
   && r.body.unlockedMazes.join() === 'grid', JSON.stringify(r.body));
 r = await post('/shop/buy', { user_id: S, item: 'chase_skin_gold' });
-check('already owned 409, no charge', r.status === 409 && r.body.code === 'ALREADY_OWNED' && (await pts(S)) === 3000);
+check('already owned 409, no charge', r.status === 409 && r.body.code === 'ALREADY_OWNED' && (await pts(S)) === 4800);
 r = await post('/shop/buy', { user_id: S, item: 'maze_vault' });
-check('buy maze unlock (any maze, out of order)', r.body.success && r.body.balance === 1000 && r.body.unlockedMazes.join() === 'grid,vault', JSON.stringify(r.body));
+check('buy maze unlock (any maze, out of order)', r.body.success && r.body.balance === 4400 && r.body.unlockedMazes.join() === 'grid,vault', JSON.stringify(r.body));
 r = await post('/shop/buy', { user_id: S, item: 'maze_vault' });
 check('maze already unlocked 409', r.status === 409);
 r = await post('/start', { user_id: S, maze: 'vault' });
@@ -335,7 +335,7 @@ check('maze unlocked by level cannot be bought', r.status === 409);
 check('spending does not touch lifetimePoints', ((await Profile.findOne({ user: S }).lean()).lifetimePoints || 0) === 0);
 
 const Q = uid();
-await setPts(Q, 6000);
+await setPts(Q, 1200);
 const buys = await Promise.all([
   ...Array.from({ length: 4 }, () => post('/shop/buy', { user_id: Q, item: 'chase_skin_neon' })),
   ...Array.from({ length: 3 }, () => post('/shop/buy', { user_id: Q, item: 'chase_theme_matrix' })),
@@ -343,9 +343,9 @@ const buys = await Promise.all([
   ...Array.from({ length: 3 }, () => post('/shop/buy', { user_id: Q, item: 'maze_orbit' })),
 ]);
 const qp = await ChaseProfile.findOne({ user: Q }).lean();
-const price = { chase_skin_neon: 4000, chase_theme_matrix: 2500, chase_theme_sunset: 2500 };
-const spent = qp.owned.reduce((t, id) => t + price[id], 0) + (qp.unlockedMazes.includes('orbit') ? 3000 : 0);
-check('concurrent buys never overspend', (await pts(Q)) >= 0 && (await pts(Q)) === 6000 - spent && spent <= 6000
+const price = { chase_skin_neon: 800, chase_theme_matrix: 300, chase_theme_sunset: 300 };
+const spent = qp.owned.reduce((t, id) => t + price[id], 0) + (qp.unlockedMazes.includes('orbit') ? 700 : 0);
+check('concurrent buys never overspend', (await pts(Q)) >= 0 && (await pts(Q)) === 1200 - spent && spent <= 1200
   && buys.filter(b => b.status === 200).length === qp.owned.length + (qp.unlockedMazes.includes('orbit') ? 1 : 0),
 `${await pts(Q)} ${spent} ${JSON.stringify(qp.owned)} ${buys.map(b => b.status).join()}`);
 check('no duplicates in owned', new Set(qp.owned).size === qp.owned.length && new Set(qp.unlockedMazes).size === qp.unlockedMazes.length);
@@ -365,7 +365,7 @@ check('nothing to equip 400', r.status === 400);
 r = await post('/equip', { user_id: S, skin: 'chase_skin_bitplay', theme: 'chase_theme_retro' });
 check('free items always equippable', r.body.success && r.body.equipped.skin === 'chase_skin_bitplay' && r.body.equipped.theme === 'chase_theme_retro');
 r = await get(`/profile/${S}`);
-check('profile shows owned and equipped', r.body.profile.owned.includes('chase_skin_gold') && r.body.profile.equipped.theme === 'chase_theme_retro' && r.body.profile.points === 1000
+check('profile shows owned and equipped', r.body.profile.owned.includes('chase_skin_gold') && r.body.profile.equipped.theme === 'chase_theme_retro' && r.body.profile.points === 4400
   && r.body.profile.unlockedMazes.join() === 'grid,vault', JSON.stringify(r.body.profile));
 
 console.log('\n--- leaderboard ---');

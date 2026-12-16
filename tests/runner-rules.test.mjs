@@ -112,7 +112,7 @@ console.log('run result plausibility');
 
 console.log('shop catalog');
 {
-  check('char_nova costs 2000', R.findShopItem('char_nova')?.item.price === 2000 && R.findShopItem('char_nova').kind === 'character');
+  check('char_nova costs 300', R.findShopItem('char_nova')?.item.price === 300 && R.findShopItem('char_nova').kind === 'character');
   check('revive is a powerup, max 20', R.findShopItem('revive')?.kind === 'powerup' && R.findShopItem('revive').item.max === 20);
   check('unknown item null', R.findShopItem('btc') === null && R.findShopItem({}) === null);
   check('revive cannot be used at start', !R.START_POWERUPS.includes('revive'));

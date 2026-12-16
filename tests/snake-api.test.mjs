@@ -66,11 +66,11 @@ check('config defaults', r.body.success && c.enabled === true && c.pointsPerFood
   && c.modes.join() === 'classic,maze,wrap' && c.continuePrice === 100 && c.maxBoughtContinues === 2
   && c.upgrades.map(u => u.id).join() === 'snake_free_continue', JSON.stringify(r.body));
 check('config catalog', JSON.stringify(c.mazes) === JSON.stringify([
-  { id: 'box', name: 'Box', unlockScore: 0, price: 0 }, { id: 'tunnels', name: 'Tunnels', unlockScore: 30, price: 800 },
-  { id: 'cross', name: 'Cross', unlockScore: 40, price: 1500 }, { id: 'spiral', name: 'Spiral', unlockScore: 50, price: 2500 },
-  { id: 'rooms', name: 'Rooms', unlockScore: 60, price: 4000 }])
-  && c.skins.map(s => `${s.id}:${s.price}`).join() === 'snake_skin_classic:0,snake_skin_neon:1500,snake_skin_gold:4000,snake_skin_rainbow:9000'
-  && c.themes.map(s => `${s.id}:${s.price}`).join() === 'snake_theme_bitplay:0,snake_theme_lcd:0,snake_theme_midnight:1000,snake_theme_sunset:2500', JSON.stringify(c));
+  { id: 'box', name: 'Box', unlockScore: 0, price: 0 }, { id: 'tunnels', name: 'Tunnels', unlockScore: 30, price: 150 },
+  { id: 'cross', name: 'Cross', unlockScore: 40, price: 300 }, { id: 'spiral', name: 'Spiral', unlockScore: 50, price: 500 },
+  { id: 'rooms', name: 'Rooms', unlockScore: 60, price: 900 }])
+  && c.skins.map(s => `${s.id}:${s.price}`).join() === 'snake_skin_classic:0,snake_skin_neon:200,snake_skin_gold:800,snake_skin_rainbow:2500'
+  && c.themes.map(s => `${s.id}:${s.price}`).join() === 'snake_theme_bitplay:0,snake_theme_lcd:0,snake_theme_midnight:150,snake_theme_sunset:400', JSON.stringify(c));
 
 const U = uid();
 r = await get(`/profile/${U}`);
@@ -252,8 +252,8 @@ check('ad continue still available', r.body.success === true);
 r = await post('/continue', { user_id: KP, session_id: sp1.body.session_id, method: 'free' });
 check('free continue needs the upgrade', r.status === 403 && r.body.code === 'NOT_OWNED');
 r = await post('/shop/buy', { user_id: KP, item: 'snake_free_continue' });
-check('upgrade needs 5000 points', r.status === 400 && r.body.code === 'INSUFFICIENT_POINTS');
-await setPts(KP, 6000);
+check('upgrade needs 1500 points', r.status === 400 && r.body.code === 'INSUFFICIENT_POINTS');
+await setPts(KP, 2500);
 r = await post('/shop/buy', { user_id: KP, item: 'snake_free_continue' });
 check('buy free-continue upgrade', r.body.success && r.body.balance === 1000 && r.body.freeContinue === true, JSON.stringify(r.body));
 r = await get(`/profile/${KP}`);
@@ -283,14 +283,14 @@ r = await post('/shop/buy', { user_id: S, item: 'snake_skin_classic' });
 check('free item already owned 409', r.status === 409);
 r = await post('/shop/buy', { user_id: S, item: 'snake_theme_bitplay' });
 check('free BitPlay theme already owned 409', r.status === 409);
-await setPts(S, 3000);
+await setPts(S, 1700);
 r = await post('/shop/buy', { user_id: S, item: 'snake_skin_neon' });
 check('buy skin', r.body.success && r.body.balance === 1500 && r.body.owned.includes('snake_skin_neon') && r.body.owned.includes('snake_theme_bitplay') && r.body.owned.includes('snake_theme_lcd')
   && r.body.unlockedMazes.join() === 'box', JSON.stringify(r.body));
 r = await post('/shop/buy', { user_id: S, item: 'snake_skin_neon' });
 check('already owned 409, no charge', r.status === 409 && (await pts(S)) === 1500);
 r = await post('/shop/buy', { user_id: S, item: 'maze_tunnels' });
-check('buy maze unlock', r.body.success && r.body.balance === 700 && r.body.unlockedMazes.join() === 'box,tunnels', JSON.stringify(r.body));
+check('buy maze unlock', r.body.success && r.body.balance === 1350 && r.body.unlockedMazes.join() === 'box,tunnels', JSON.stringify(r.body));
 r = await post('/shop/buy', { user_id: S, item: 'maze_tunnels' });
 check('maze already unlocked 409', r.status === 409);
 r = await post('/start', { user_id: S, mode: 'maze', maze: 'tunnels' });
@@ -301,7 +301,7 @@ const lifetime = (await Profile.findOne({ user: S }).lean()).lifetimePoints || 0
 check('spending does not touch lifetimePoints', lifetime === 0);
 
 const Q = uid();
-await setPts(Q, 2600);
+await setPts(Q, 700);
 const buys = await Promise.all([
   ...Array.from({ length: 4 }, () => post('/shop/buy', { user_id: Q, item: 'snake_skin_neon' })),
   ...Array.from({ length: 3 }, () => post('/shop/buy', { user_id: Q, item: 'snake_theme_midnight' })),
@@ -309,9 +309,9 @@ const buys = await Promise.all([
   ...Array.from({ length: 3 }, () => post('/shop/buy', { user_id: Q, item: 'maze_spiral' })),
 ]);
 const qp = await SnakeProfile.findOne({ user: Q }).lean();
-const price = { snake_skin_neon: 1500, snake_theme_midnight: 1000, snake_theme_sunset: 2500, maze_spiral: 2500 };
-const spent = qp.owned.reduce((t, id) => t + price[id], 0) + (qp.unlockedMazes.includes('spiral') ? 2500 : 0);
-check('concurrent buys never overspend', (await pts(Q)) >= 0 && (await pts(Q)) === 2600 - spent && spent <= 2600
+const price = { snake_skin_neon: 200, snake_theme_midnight: 150, snake_theme_sunset: 400, maze_spiral: 500 };
+const spent = qp.owned.reduce((t, id) => t + price[id], 0) + (qp.unlockedMazes.includes('spiral') ? 500 : 0);
+check('concurrent buys never overspend', (await pts(Q)) >= 0 && (await pts(Q)) === 700 - spent && spent <= 700
   && buys.filter(b => b.status === 200).length === qp.owned.length + (qp.unlockedMazes.includes('spiral') ? 1 : 0),
 `${await pts(Q)} ${spent} ${JSON.stringify(qp.owned)} ${buys.map(b => b.status).join()}`);
 check('no duplicates in owned', new Set(qp.owned).size === qp.owned.length);
@@ -331,7 +331,7 @@ check('free items always equippable', r.body.success && r.body.equipped.skin ===
 r = await post('/equip', { user_id: S, theme: 'snake_theme_bitplay' });
 check('free BitPlay theme equippable', r.body.success && r.body.equipped.theme === 'snake_theme_bitplay', JSON.stringify(r.body));
 r = await get(`/profile/${S}`);
-check('profile shows owned and equipped', r.body.profile.owned.includes('snake_skin_neon') && r.body.profile.equipped.skin === 'snake_skin_classic' && r.body.profile.points === 700);
+check('profile shows owned and equipped', r.body.profile.owned.includes('snake_skin_neon') && r.body.profile.equipped.skin === 'snake_skin_classic' && r.body.profile.points === 1350);
 
 console.log('\n--- leaderboard ---');
 await Score.deleteMany({});

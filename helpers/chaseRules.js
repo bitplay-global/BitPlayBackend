@@ -19,8 +19,8 @@ export const BASE_LIVES = 3;
 // Permanent life upgrades: each adds one starting life to every game. Bought
 // in order (`requires`); stored in ChaseProfile.owned like cosmetics.
 export const UPGRADES = [
-  { id: 'chase_life_1', name: '+1 starting life', price: 3000, lives: 1, requires: null },
-  { id: 'chase_life_2', name: '+1 starting life', price: 8000, lives: 1, requires: 'chase_life_1' },
+  { id: 'chase_life_1', name: '+1 starting life', price: 800, lives: 1, requires: null },
+  { id: 'chase_life_2', name: '+1 starting life', price: 2000, lives: 1, requires: 'chase_life_1' },
 ];
 
 /** Starting lives for a player who owns `owned` (base + life upgrades). */
@@ -32,10 +32,10 @@ export function startLivesFor(owned = []) {
 // by buying it. `grid` is always open.
 export const MAZES = [
   { id: 'grid', name: 'Grid', unlockLevel: 3, price: 0 },
-  { id: 'circuit', name: 'Circuit', unlockLevel: 3, price: 1000 },
-  { id: 'vault', name: 'Vault', unlockLevel: 3, price: 2000 },
-  { id: 'orbit', name: 'Orbit', unlockLevel: 3, price: 3000 },
-  { id: 'core', name: 'Core', unlockLevel: 3, price: 5000 },
+  { id: 'circuit', name: 'Circuit', unlockLevel: 3, price: 200 },
+  { id: 'vault', name: 'Vault', unlockLevel: 3, price: 400 },
+  { id: 'orbit', name: 'Orbit', unlockLevel: 3, price: 700 },
+  { id: 'core', name: 'Core', unlockLevel: 3, price: 1200 },
 ];
 export const MAZE_IDS = MAZES.map(m => m.id);
 export const FREE_MAZES = ['grid'];
@@ -43,15 +43,15 @@ export const DEFAULT_MAZE = 'grid';
 
 export const SKINS = [
   { id: 'chase_skin_bitplay', name: 'BitPlay', price: 0 },
-  { id: 'chase_skin_gold', name: 'Gold', price: 2000 },
-  { id: 'chase_skin_neon', name: 'Neon', price: 4000 },
-  { id: 'chase_skin_prism', name: 'Prism', price: 9000 },
+  { id: 'chase_skin_gold', name: 'Gold', price: 200 },
+  { id: 'chase_skin_neon', name: 'Neon', price: 800 },
+  { id: 'chase_skin_prism', name: 'Prism', price: 2500 },
 ];
 export const THEMES = [
   { id: 'chase_theme_bitplay', name: 'BitPlay', price: 0 },
   { id: 'chase_theme_retro', name: 'Retro', price: 0 },
-  { id: 'chase_theme_matrix', name: 'Matrix', price: 2500 },
-  { id: 'chase_theme_sunset', name: 'Sunset', price: 2500 },
+  { id: 'chase_theme_matrix', name: 'Matrix', price: 300 },
+  { id: 'chase_theme_sunset', name: 'Sunset', price: 300 },
 ];
 export const FREE_ITEMS = [...SKINS, ...THEMES].filter(i => i.price === 0).map(i => i.id);
 export const DEFAULT_EQUIPPED = { skin: 'chase_skin_bitplay', theme: 'chase_theme_bitplay' };

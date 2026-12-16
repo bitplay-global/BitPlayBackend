@@ -24,21 +24,21 @@ export const MAX_EVENT_COUNT = 20; // one event's `count` is clamped to this
 export const SHOP = Object.freeze({
   characters: [
     { id: 'char_bit', name: 'Bit', price: 0 },
-    { id: 'char_nova', name: 'Nova', price: 2000 },
-    { id: 'char_volt', name: 'Volt', price: 5000 },
-    { id: 'char_aurum', name: 'Aurum', price: 12000 },
+    { id: 'char_nova', name: 'Nova', price: 300 },
+    { id: 'char_volt', name: 'Volt', price: 1200 },
+    { id: 'char_aurum', name: 'Aurum', price: 3000 },
   ],
   trails: [
     { id: 'trail_none', name: 'None', price: 0 },
-    { id: 'trail_spark', name: 'Spark', price: 1000 },
-    { id: 'trail_flame', name: 'Flame', price: 3000 },
-    { id: 'trail_prism', name: 'Prism', price: 7000 },
+    { id: 'trail_spark', name: 'Spark', price: 150 },
+    { id: 'trail_flame', name: 'Flame', price: 600 },
+    { id: 'trail_prism', name: 'Prism', price: 2000 },
   ],
   powerups: [
-    { id: 'magnet', name: 'Magnet', price: 150, max: 20 },
-    { id: 'shield', name: 'Shield', price: 250, max: 20 },
-    { id: 'headstart', name: 'Headstart', price: 300, max: 20 },
-    { id: 'revive', name: 'Revive', price: 400, max: 20 },
+    { id: 'magnet', name: 'Magnet', price: 100, max: 20 },
+    { id: 'shield', name: 'Shield', price: 150, max: 20 },
+    { id: 'headstart', name: 'Headstart', price: 150, max: 20 },
+    { id: 'revive', name: 'Revive', price: 200, max: 20 },
   ],
 });
 

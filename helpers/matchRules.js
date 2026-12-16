@@ -46,13 +46,13 @@ export function starsFor(score, target) {
 
 export const THEMES = [
   { id: 'match_theme_bitplay', name: 'BitPlay', price: 0 },
-  { id: 'match_theme_ice', name: 'Ice', price: 1500 },
-  { id: 'match_theme_gold', name: 'Gold', price: 4000 },
-  { id: 'match_theme_neon', name: 'Neon', price: 6000 },
+  { id: 'match_theme_ice', name: 'Ice', price: 200 },
+  { id: 'match_theme_gold', name: 'Gold', price: 800 },
+  { id: 'match_theme_neon', name: 'Neon', price: 1500 },
 ];
 export const BOOSTERS = [
-  { id: 'hammer', name: 'Hammer', price: 150, max: 20 },
-  { id: 'shuffle', name: 'Shuffle', price: 100, max: 20 },
+  { id: 'hammer', name: 'Hammer', price: 100, max: 20 },
+  { id: 'shuffle', name: 'Shuffle', price: 75, max: 20 },
 ];
 export const FREE_THEMES = THEMES.filter(t => t.price === 0).map(t => t.id);
 export const DEFAULT_THEME = 'match_theme_bitplay';

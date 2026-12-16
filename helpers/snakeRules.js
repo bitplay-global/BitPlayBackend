@@ -16,7 +16,7 @@ export const MAX_BOUGHT_CONTINUES_PER_SESSION = 2;
 
 // Permanent upgrades, stored in SnakeProfile.owned like cosmetics.
 export const UPGRADES = [
-  { id: 'snake_free_continue', name: 'Free continue every game', price: 5000 },
+  { id: 'snake_free_continue', name: 'Free continue every game', price: 1500 },
 ];
 export const FREE_CONTINUE_UPGRADE = 'snake_free_continue';
 
@@ -24,25 +24,25 @@ export const FREE_CONTINUE_UPGRADE = 'snake_free_continue';
 // buying it. `box` is always open.
 export const MAZES = [
   { id: 'box', name: 'Box', unlockScore: 0, price: 0 },
-  { id: 'tunnels', name: 'Tunnels', unlockScore: 30, price: 800 },
-  { id: 'cross', name: 'Cross', unlockScore: 40, price: 1500 },
-  { id: 'spiral', name: 'Spiral', unlockScore: 50, price: 2500 },
-  { id: 'rooms', name: 'Rooms', unlockScore: 60, price: 4000 },
+  { id: 'tunnels', name: 'Tunnels', unlockScore: 30, price: 150 },
+  { id: 'cross', name: 'Cross', unlockScore: 40, price: 300 },
+  { id: 'spiral', name: 'Spiral', unlockScore: 50, price: 500 },
+  { id: 'rooms', name: 'Rooms', unlockScore: 60, price: 900 },
 ];
 export const MAZE_IDS = MAZES.map(m => m.id);
 export const FREE_MAZES = ['box'];
 
 export const SKINS = [
   { id: 'snake_skin_classic', name: 'Classic', price: 0 },
-  { id: 'snake_skin_neon', name: 'Neon', price: 1500 },
-  { id: 'snake_skin_gold', name: 'Gold', price: 4000 },
-  { id: 'snake_skin_rainbow', name: 'Rainbow', price: 9000 },
+  { id: 'snake_skin_neon', name: 'Neon', price: 200 },
+  { id: 'snake_skin_gold', name: 'Gold', price: 800 },
+  { id: 'snake_skin_rainbow', name: 'Rainbow', price: 2500 },
 ];
 export const THEMES = [
   { id: 'snake_theme_bitplay', name: 'BitPlay', price: 0 },
   { id: 'snake_theme_lcd', name: 'LCD', price: 0 },
-  { id: 'snake_theme_midnight', name: 'Midnight', price: 1000 },
-  { id: 'snake_theme_sunset', name: 'Sunset', price: 2500 },
+  { id: 'snake_theme_midnight', name: 'Midnight', price: 150 },
+  { id: 'snake_theme_sunset', name: 'Sunset', price: 400 },
 ];
 export const FREE_ITEMS = [...SKINS, ...THEMES].filter(i => i.price === 0).map(i => i.id);
 export const DEFAULT_EQUIPPED = { skin: 'snake_skin_classic', theme: 'snake_theme_bitplay' };
