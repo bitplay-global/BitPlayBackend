@@ -8,6 +8,10 @@ import {
   verifySmtpConnection,
 } from '../../helpers/smtpEmail.js';
 import { sendTicketReply } from '../../helpers/ticketReplyEmail.js';
+import { plainText, cleanEmail } from '../../helpers/plainText.js';
+
+const MAX_NAME = 80;
+const MAX_MESSAGE = 3000;
 
 const router = express.Router();
 
@@ -19,10 +23,26 @@ function requireAdminSession(req, res, next) {
 
 router.post('/create', async (req, res) => {
   try {
-    const { user, name, email, message } = req.body;
+    // Signed-in users only. The account comes from the verified login token, never
+    // from the form: a made-up user id used to be accepted with no login at all
+    // (57 junk tickets in the 18 Dec 2026 scan).
+    const user = req.authUserId;
+    if (!user) {
+      return res.status(401).json({ success: false, code: 'AUTH_REQUIRED', message: 'Please sign in to contact support.' });
+    }
 
-    if (!user || !name || !email || !message) {
+    const body = req.body || {};
+    const name = plainText(body.name, { max: MAX_NAME });
+    const message = plainText(body.message, { multiline: true });
+    if (!name || !message || !body.email) {
       return res.status(400).json({ success: false, message: 'All fields are required' });
+    }
+    const email = cleanEmail(body.email);
+    if (!email) {
+      return res.status(400).json({ success: false, message: 'Please enter a valid email address.' });
+    }
+    if (message.length > MAX_MESSAGE) {
+      return res.status(400).json({ success: false, message: `Please keep your message under ${MAX_MESSAGE} characters.` });
     }
 
     const ticket = new SupportTicket({
@@ -47,7 +67,8 @@ router.post('/create', async (req, res) => {
         message:
           "Thanks for contacting BitPlayPro support! We've received your message and " +
           "our team will review it and get back to you shortly.",
-        ticketPreview: message,
+        // The message is not quoted here: the address is whatever was typed, so
+        // quoting it would let someone send their own text to a stranger from us.
       }).catch((err) => {
         console.error('Support ticket auto-ack email failed:', err.message || err);
       });
