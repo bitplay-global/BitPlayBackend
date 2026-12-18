@@ -1,3 +1,4 @@
+import { collapseSlashes } from './middleware/collapseSlashes.js';
 import { noOperatorInjection } from './middleware/noOperatorInjection.js';
 import './config/loadEnv.js';
 import express from 'express';
@@ -30,6 +31,9 @@ const __dirname = path.dirname(__filename);
 checkEnvironment();
 
 const app = express();
+
+// First of all: no guard or route may see a doubled slash (see the file).
+app.use(collapseSlashes);
 
 await connectDB();
 

@@ -28,7 +28,9 @@ const sign = (id, opts = {}, secret = process.env.JWT_SECRET) =>
   jwt.sign({ id: String(id), ...(opts.mfa ? { mfa: 'pending' } : {}) }, secret, { expiresIn: opts.exp ?? '1h', algorithm: 'HS256', ...(opts.jti ? { jwtid: opts.jti } : {}) });
 
 const { default: apiRoutes } = await import('../routes/api.js');
+const { collapseSlashes } = await import('../middleware/collapseSlashes.js');
 const app = express();
+if (process.env.NO_COLLAPSE !== '1') app.use(collapseSlashes); // NO_COLLAPSE=1 shows the hole it closes
 app.use(express.json());
 app.use(session({ secret: 't', resave: false, saveUninitialized: false }));
 app.post('/__admin-login', (req, res) => { req.session.isLoggedIn = true; res.sendStatus(204); });
@@ -118,6 +120,12 @@ check('non-ObjectId userId, no token: 401 (not waved through)', r.status === 401
 r = await request(base).get('/api/wallet/balance?userId=not-an-objectid').set('Authorization', `Bearer ${tA}`);
 check('non-ObjectId userId with a token: 403', r.status === 403, `status ${r.status}`);
 r = await request(base).get(`/api/user_mining/${A}`).set('Authorization', `Bearer ${tA}`);
+for (const p of [`/api/user_mining//${B}`, `/api//user_mining/${B}`, `/api/purchases//${B}`, `/api/referrals//rewards/${B}`, `/api/privileges///${B}?x=a//b`]) {
+  const anon = await request(base).get(p);
+  check(`doubled slash, no token: 401 ${p.replace(String(B), 'ID')}`, anon.status === 401, `status ${anon.status}`);
+  const other = await request(base).get(p).set('Authorization', `Bearer ${sign(A)}`);
+  check(`doubled slash, other user: 403 ${p.replace(String(B), 'ID')}`, other.status === 403, `status ${other.status}`);
+}
 check('own account still allowed', ok(r) || r.status === 404, `status ${r.status}`);
 delete process.env.ENFORCE_API_AUTH;
 

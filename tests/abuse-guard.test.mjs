@@ -32,8 +32,8 @@ const mk = async () => { const id = new mongoose.Types.ObjectId(); await users.i
 const status = async id => users.findOne({ _id: new mongoose.Types.ObjectId(id) });
 
 console.log('\n--- xss detection ---');
-for (const s of ['<img src=x onerror=alert(1)>', '<script>fetch("/x")</script>', 'javascript:alert(1)', '<svg/onload=1>', 'a" onmouseover="x']) check(`flags ${JSON.stringify(s)}`, !!findXss({ label: s }));
-for (const s of ['Mihail1981', "O'Brien & Sons <3", 'price < 5 and > 2', 'spin: 5 GH', 'onboarding complete']) check(`allows ${JSON.stringify(s)}`, !findXss({ label: s }), JSON.stringify(findXss({ label: s })));
+for (const s of ['<img src=x onerror=alert(1)>', '<script>fetch("/x")</script>', 'javascript:alert(1)', '<svg/onload=1>', 'a" onmouseover="x', '<image src="/api/x">', '<div style="background:url(/api/x)">x</div>', '<details open>']) check(`flags ${JSON.stringify(s)}`, !!findXss({ label: s }));
+for (const s of ['Mihail1981', "O'Brien & Sons <3", 'price < 5 and > 2', 'spin: 5 GH', 'onboarding complete', 'image of my divided <balance>', 'my base < 5']) check(`allows ${JSON.stringify(s)}`, !findXss({ label: s }), JSON.stringify(findXss({ label: s })));
 
 console.log('\n--- script injection suspends ---');
 let u = await mk();

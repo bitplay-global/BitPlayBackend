@@ -127,7 +127,7 @@ export async function recordStrike(userId, kind, sample = "") {
 }
 
 /** Text that is trying to be HTML/JavaScript rather than a name or message. */
-const XSS = /<\s*\/?\s*(script|img|svg|iframe|object|embed|link|meta|style|form|input|body|video|audio|math)\b|\bon(error|load|click|mouse\w*|focus|blur|key\w*|submit|change|input|animation\w*|toggle)\s*=|javascript\s*:|vbscript\s*:|<\s*\w+[^>]*\bsrcdoc\s*=/i;
+const XSS = /<\s*\/?\s*(script|img|image|svg|iframe|object|embed|link|meta|style|form|input|body|video|audio|math|base|details|marquee|template|div)\b|\bon(error|load|click|mouse\w*|focus|blur|key\w*|submit|change|input|animation\w*|toggle)\s*=|javascript\s*:|vbscript\s*:|<\s*\w+[^>]*\bsrcdoc\s*=/i;
 export function findXss(value, depth = 0, path = "") {
   if (depth > 10 || value == null) return null;
   if (typeof value === "string") return XSS.test(value) ? { path, value: value.slice(0, 200) } : null;
