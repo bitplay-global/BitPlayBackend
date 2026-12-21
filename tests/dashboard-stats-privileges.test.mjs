@@ -53,6 +53,20 @@ await renewal({}); await renewal({ status: 'refunded', price_paid: 500 }); await
 check('all-time: renewals added, refunded one not (35 + 2 + 7)', (await getDashboardStats()).purchaseTotal === 44);
 const jan = await getDashboardStatsFiltered({ startDate: '2026-01-01', endDate: '2026-01-31' });
 check('a date range counts only its own renewals', jan.purchaseTotal === 7, `got ${jan.purchaseTotal}`);
+check('split for that range: no purchases, 7 renewals', jan.iapFirstPurchases === 0 && jan.iapRenewals === 7, JSON.stringify([jan.iapFirstPurchases, jan.iapRenewals]));
+const every = await getDashboardStatsFiltered({ allTime: true });
+check('all-time split: 35 purchases + 9 renewals', every.iapFirstPurchases === 35 && every.iapRenewals === 9);
+// 0.006 + 0.006: each part shows 0.01, so the total must show 0.02, not 0.01.
+const feb = new Date('2026-02-28T23:59:59.500Z');
+await renewal({ purchase_date: feb, price_paid: 0.006 });
+await Purchase.create({ user: uid(), plan_id: new mongoose.Types.ObjectId(), product_identifier: 'p', price_paid: 0.006, currency: 'USD', purchase_date: feb, existing_hashpower: 0, updated_hashpower: 0 });
+const one = await getDashboardStatsFiltered({ startDate: '2026-02-28', endDate: '2026-02-28' });
+check('one-day range to its last second, parts add up to the total', one.iapFirstPurchases === 0.01 && one.iapRenewals === 0.01 && one.purchaseTotal === 0.02, JSON.stringify(one.purchaseTotal));
+const next = await getDashboardStatsFiltered({ startDate: '2026-03-01', endDate: '2026-03-01' });
+check('the next day counts none of it', next.purchaseTotal === 0);
+const ejs = (await import('ejs')).default;
+const html = await ejs.renderFile('views/dashboard.ejs', { title: 'D', user: 'A', data: every, usersCount: 0, users_diff: '0', supportTicketsCount: 0, supportTicketsDiff: '0', filterStart: '', filterEnd: '', rangeAll: true });
+check('the card shows the split', html.includes('Purchases ($35.00) + renewals ($9.00) in USD, in range') && html.includes('$44.00'));
 check('the monthly chart includes them', jan.chartData.length === 1 && jan.chartData[0] === 7, JSON.stringify(jan.chartData));
 
 console.log(`\n=== ${pass} passed, ${fail} failed ===`);

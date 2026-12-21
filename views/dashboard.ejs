@@ -68,7 +68,8 @@
                   Number(data.purchaseTotal).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits:
                   2 }) : '0.00' %>
               </p>
-              <span class="stat-change">Purchases + renewals in USD (in range)</span>
+              <% const usd = v => '$' + Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); %>
+              <span class="stat-change">Purchases (<%= usd(data.iapFirstPurchases) %>) + renewals (<%= usd(data.iapRenewals) %>) in USD, in range</span>
             </div>
           </div>
         </div>

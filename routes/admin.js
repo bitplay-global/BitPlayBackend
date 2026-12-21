@@ -220,6 +220,9 @@ router.get('/dashboard', requireAuth, async (req, res) => {
       start.setDate(start.getDate() - 30);
       startDate = start.toISOString().slice(0, 10);
       endDate = end.toISOString().slice(0, 10);
+    } else if (startDate && endDate && startDate > endDate) {
+      // From and To entered the wrong way round: that range is empty and showed $0.
+      [startDate, endDate] = [endDate, startDate];
     }
 
     const { start, end } = parseDateRange(startDate, endDate, rangeAll);
@@ -259,6 +262,8 @@ router.get('/dashboard', requireAuth, async (req, res) => {
     const fallbackStats = {
       totalRevenue: 0,
       purchaseTotal: 0,
+      iapFirstPurchases: 0,
+      iapRenewals: 0,
       admobRevenueIos: 0,
       admobRevenueAndroid: 0,
       admobRevenueTotal: 0,

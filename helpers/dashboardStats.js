@@ -74,28 +74,37 @@ async function getCombinedIapRows(dateMatch, fields) {
     AdMultiplierPrivilege.find({ status: "completed", ...dateMatch }).select(select).lean(),
     SubscriptionRenewal.find({ status: "completed", ...dateMatch }).select(select).lean(),
   ]);
-  return [...purchases, ...privileges, ...renewals];
+  return [
+    ...[...purchases, ...privileges].map((p) => ({ ...p, renewal: false })),
+    ...renewals.map((p) => ({ ...p, renewal: true })),
+  ];
 }
 
 /**
- * Purchase total (IAP) in USD: sum of price_paid converted to USD by currency.
- * Purchase records are created only in POST /api/purchases/:userId. Separate from Userplan.
+ * In-app payments in USD: first-time purchases (packs and Super Privileges),
+ * renewals, and their sum. Each part is rounded to cents before adding, so the
+ * figures on the dashboard card always add up exactly.
  */
-async function getPurchaseTotal() {
+async function getIapTotals(dateMatch = {}) {
   try {
-    const [list, rates] = await Promise.all([
-      getCombinedIapRows({}, ["price_paid", "currency"]),
+    const [rows, rates] = await Promise.all([
+      getCombinedIapRows(dateMatch, ["price_paid", "currency"]),
       getRatesTable(),
     ]);
-    let totalUsd = 0;
-    for (const p of list) {
-      totalUsd += toUsd(toNum(p.price_paid), p.currency, rates);
-    }
-    return totalUsd;
+    const cents = (renewal) => Math.round(100 * rows
+      .filter((p) => p.renewal === renewal)
+      .reduce((sum, p) => sum + toUsd(toNum(p.price_paid), p.currency, rates), 0));
+    const first = cents(false);
+    const renewed = cents(true);
+    return { firstPurchases: first / 100, renewals: renewed / 100, total: (first + renewed) / 100 };
   } catch (err) {
     console.error("Error getting purchase total:", err);
-    return 0;
+    return { firstPurchases: 0, renewals: 0, total: 0 };
   }
+}
+
+async function getPurchaseTotal() {
+  return (await getIapTotals()).total;
 }
 
 /**
@@ -127,27 +136,6 @@ async function getTotalWithdrawalsFiltered(start, end) {
     return toNum(result[0]?.total);
   } catch (err) {
     console.error("Error getting filtered withdrawals total:", err);
-    return 0;
-  }
-}
-
-/** Purchase total in USD within date range (purchase_date). Converts each currency to USD. */
-async function getPurchaseTotalFiltered(start, end) {
-  try {
-    const [list, rates] = await Promise.all([
-      getCombinedIapRows(
-        { purchase_date: { $gte: start, $lte: end } },
-        ["price_paid", "currency"],
-      ),
-      getRatesTable(),
-    ]);
-    let totalUsd = 0;
-    for (const p of list) {
-      totalUsd += toUsd(toNum(p.price_paid), p.currency, rates);
-    }
-    return totalUsd;
-  } catch (err) {
-    console.error("Error getting filtered purchase total:", err);
     return 0;
   }
 }
@@ -298,7 +286,7 @@ async function getMonthlyRevenueForChart() {
 export async function getDashboardStats() {
   const [
     admob,
-    purchaseTotal,
+    iap,
     totalWithdrawals,
     chartData,
     recentWithdrawals,
@@ -306,7 +294,7 @@ export async function getDashboardStats() {
     supportTicketsCount,
   ] = await Promise.all([
     getAdMobRevenue(),
-    getPurchaseTotal(),
+    getIapTotals(),
     getTotalWithdrawals(),
     getMonthlyRevenueForChart(),
     getRecentWithdrawals(20),
@@ -314,13 +302,15 @@ export async function getDashboardStats() {
     dbHelpers.TotalSupportTickets().catch(() => 0),
   ]);
 
-  const pur = toNum(purchaseTotal);
+  const pur = iap.total;
   const admobUsd = toNum(admob.admobRevenueTotalUsd);
   const totalRevenue = pur + admobUsd;
 
   return {
     totalRevenue,
-    purchaseTotal,
+    purchaseTotal: iap.total,
+    iapFirstPurchases: iap.firstPurchases,
+    iapRenewals: iap.renewals,
     admobRevenueIos: admob.admobRevenueIos,
     admobRevenueAndroid: admob.admobRevenueAndroid,
     admobRevenueTotal: admob.admobRevenueTotal,
@@ -345,7 +335,7 @@ export async function getDashboardStatsFiltered(options = {}) {
 
   const [
     admob,
-    purchaseTotal,
+    iap,
     totalWithdrawals,
     chartData,
     recentWithdrawals,
@@ -353,7 +343,7 @@ export async function getDashboardStatsFiltered(options = {}) {
     supportTicketsCount,
   ] = await Promise.all([
     getAdMobRevenue({ startDate, endDate, allTime }),
-    getPurchaseTotalFiltered(start, end),
+    getIapTotals({ purchase_date: { $gte: start, $lte: end } }),
     getTotalWithdrawalsFiltered(start, end),
     getMonthlyRevenueForChartFiltered(start, end),
     getRecentWithdrawals(20, start, end),
@@ -361,13 +351,15 @@ export async function getDashboardStatsFiltered(options = {}) {
     dbHelpers.TotalSupportTicketsFiltered(start, end).catch(() => 0),
   ]);
 
-  const pur = toNum(purchaseTotal);
+  const pur = iap.total;
   const admobUsd = toNum(admob.admobRevenueTotalUsd);
   const totalRevenue = pur + admobUsd;
 
   return {
     totalRevenue,
-    purchaseTotal,
+    purchaseTotal: iap.total,
+    iapFirstPurchases: iap.firstPurchases,
+    iapRenewals: iap.renewals,
     admobRevenueIos: admob.admobRevenueIos,
     admobRevenueAndroid: admob.admobRevenueAndroid,
     admobRevenueTotal: admob.admobRevenueTotal,
