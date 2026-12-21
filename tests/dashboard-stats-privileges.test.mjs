@@ -45,5 +45,15 @@ console.log('\n--- date-range-filtered stats ---');
 const filtered = await getDashboardStatsFiltered({ allTime: true });
 check('filtered purchaseTotal also includes it', filtered.purchaseTotal === 35, `got ${filtered.purchaseTotal}`);
 
+console.log('\n--- pack renewals ---');
+const SubscriptionRenewal = (await import('../models/SubscriptionRenewal.js')).default;
+const old = new Date('2026-01-15T12:00:00Z');
+const renewal = (o) => SubscriptionRenewal.create({ user: uid(), plan_id: new mongoose.Types.ObjectId(), product_identifier: 'p', rc_customer_id: uid(), rc_key: 'p', price_paid: 2, currency: 'USD', purchase_date: now, ...o });
+await renewal({}); await renewal({ status: 'refunded', price_paid: 500 }); await renewal({ purchase_date: old, price_paid: 7 });
+check('all-time: renewals added, refunded one not (35 + 2 + 7)', (await getDashboardStats()).purchaseTotal === 44);
+const jan = await getDashboardStatsFiltered({ startDate: '2026-01-01', endDate: '2026-01-31' });
+check('a date range counts only its own renewals', jan.purchaseTotal === 7, `got ${jan.purchaseTotal}`);
+check('the monthly chart includes them', jan.chartData.length === 1 && jan.chartData[0] === 7, JSON.stringify(jan.chartData));
+
 console.log(`\n=== ${pass} passed, ${fail} failed ===`);
 await mongoose.disconnect(); await mongod.stop(); process.exit(fail ? 1 : 0);

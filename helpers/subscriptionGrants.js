@@ -29,6 +29,7 @@ import UserMiningDetail from '../models/UserMiningDetails.js';
 import { getSubscriber } from './revenueCatVerify.js';
 import { hashpowerForPlan } from './grantPlanPurchase.js';
 import { matchPlanProduct } from './matchPlanProduct.js';
+import { recordRenewal } from './renewalPayments.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 // Renewals charged before this were not honoured at the time; they are listed
@@ -158,6 +159,14 @@ export async function syncCustomer(rcCustomerId, { subscriber = null, now = new 
       }
     }
     out.checked += 1;
+
+    // Revenue reporting only: a failure here must never hold up the hashpower.
+    try {
+      await recordRenewal({ customer: rcCustomerId, key, entry, plan, product,
+        purchases: purchases.filter(p => String(p.plan_id) === String(plan._id)) });
+    } catch (err) {
+      console.warn(`[Subscriptions] could not record the renewal payment of ${rcCustomerId}: ${err.message}`);
+    }
 
     const legacySince = grant.legacy && original ? toDate(original.purchase_date) : null;
     const want = shouldBeActive(grant, entry, now, legacySince);

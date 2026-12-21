@@ -135,6 +135,27 @@ await syncCustomer('x');
 const mw = await mining(w);
 check('removing more than the user has stops at 0', mw.hashpower === 0 && mw.purchasedHashpower === 0, JSON.stringify(mw));
 
+console.log('\n--- renewal payments for the dashboard ---');
+{
+  const Renewal = (await import('../models/SubscriptionRenewal.js')).default; await Renewal.syncIndexes();
+  const p = uid(), c = '$RCAnonymousID:pay1', rows = () => Renewal.find({ rc_customer_id: c }).sort({ purchase_date: 1 }).lean();
+  const usd = amount => ({ amount, currency: 'USD' });
+  setEntry(c, { price: usd(2) }); await buyViaApp(p, c); await syncCustomer(c);
+  check('the first purchase is not a renewal', (await rows()).length === 0);
+  setEntry(c, { purchase_date: iso(now), expires_date: iso(now + 30 * DAY), price: { amount: 8.99, currency: 'MYR' } });
+  await Promise.all([syncCustomer(c), syncCustomer(c)]); await syncCustomer(c);
+  let x = await rows();
+  check('a renewal is saved once, at the price charged', x.length === 1 && x[0].price_paid === 8.99 && x[0].currency === 'MYR' && !x[0].price_estimated && String(x[0].user) === p, JSON.stringify(x));
+  setEntry(c, { purchase_date: iso(now), price: { amount: 8.99, currency: 'MYR' }, refunded_at: iso(now) }); await syncCustomer(c);
+  check('refunded later: marked, not duplicated', (x = await rows()).length === 1 && x[0].status === 'refunded');
+  setEntry(c, { purchase_date: iso(now + 30 * DAY), expires_date: iso(now + 60 * DAY), price: usd(0) }); await syncCustomer(c);
+  check('a free period is saved as 0', (x = await rows()).length === 2 && x[1].price_paid === 0 && !x[1].price_estimated);
+  setEntry(c, { purchase_date: iso(now + 60 * DAY), expires_date: iso(now + 90 * DAY) }); await syncCustomer(c);
+  check('no price from RevenueCat: pack price, marked estimated', (x = await rows()).length === 3 && x[2].price_paid === 2 && x[2].price_estimated);
+  setEntry(c, { purchase_date: iso(now + 90 * DAY), expires_date: iso(now + 120 * DAY), is_sandbox: true, price: usd(2) }); await syncCustomer(c);
+  check('a sandbox renewal is not counted', (await rows()).length === 3);
+}
+
 console.log('\n--- webhook still needs its secret ---');
 r = await request(app).post('/webhooks/revenuecat').set('Authorization', 'wrong').send({ event: { type: 'RENEWAL', app_user_id: anonL } });
 check('renewal event without the secret: 401', r.status === 401);

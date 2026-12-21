@@ -1,6 +1,7 @@
 import Withdrawal from "../models/Withdrawal.js";
 import Purchase from "../models/Purchase.js";
 import AdMultiplierPrivilege from "../models/AdMultiplierPrivilege.js";
+import SubscriptionRenewal from "../models/SubscriptionRenewal.js";
 import dbHelpers from "../helpers/helper_functions.js";
 import { fetchAdMobRevenue } from "./admobApi.js";
 import { getRatesTable, toUsd } from "./currencyConversion.js";
@@ -58,7 +59,8 @@ async function getAdMobRevenue(options = {}) {
 }
 
 /**
- * Every completed in-app purchase, from both collections that grant one:
+ * Every completed in-app payment: pack renewals (SubscriptionRenewal, see
+ * helpers/renewalPayments.js) and both collections that grant a purchase:
  * plan purchases (Purchase, POST /api/purchases/:userId) and Super Privilege
  * purchases (AdMultiplierPrivilege, POST /api/privileges/:userId). They were
  * summed from Purchase alone, so a completed Super Privilege purchase showed
@@ -67,11 +69,12 @@ async function getAdMobRevenue(options = {}) {
  */
 async function getCombinedIapRows(dateMatch, fields) {
   const select = fields.join(" ");
-  const [purchases, privileges] = await Promise.all([
+  const [purchases, privileges, renewals] = await Promise.all([
     Purchase.find({ status: "completed", ...dateMatch }).select(select).lean(),
     AdMultiplierPrivilege.find({ status: "completed", ...dateMatch }).select(select).lean(),
+    SubscriptionRenewal.find({ status: "completed", ...dateMatch }).select(select).lean(),
   ]);
-  return [...purchases, ...privileges];
+  return [...purchases, ...privileges, ...renewals];
 }
 
 /**
