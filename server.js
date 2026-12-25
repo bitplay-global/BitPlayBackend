@@ -37,7 +37,11 @@ app.use(collapseSlashes);
 
 await connectDB();
 
-await connectAlchemyWS();
+// Never wait for Alchemy before serving. Its connect promise only settles on a
+// successful open, so while Alchemy refused us (429) the whole API never started
+// listening: 25 Dec 2026, an automatic Ubuntu update restarted the app and it
+// answered nothing (502) for over 5 hours. Deposits are watched once it connects.
+connectAlchemyWS().catch(err => console.error('[Alchemy WS] could not connect at startup:', err?.message || err));
 
 await tables_check();
 
